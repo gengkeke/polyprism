@@ -219,10 +219,12 @@ export function validateTheme(theme) {
 export function auditThemeContrast(theme) {
   const base = theme.palette.surface.base;
   const panel = theme.palette.surface.panel;
+  const overlay = theme.palette.surface.overlay;
 
   const specs = [
     { pair: 'text.primary / surface.base', fg: theme.palette.text.primary, bg: base, threshold: 4.5 },
     { pair: 'text.primary / surface.panel', fg: theme.palette.text.primary, bg: panel, threshold: 4.5 },
+    { pair: 'text.primary / surface.overlay', fg: theme.palette.text.primary, bg: overlay, threshold: 4.5 },
     { pair: 'text.secondary / surface.base', fg: theme.palette.text.secondary, bg: base, threshold: 4.5 },
     { pair: 'text.secondary / surface.panel', fg: theme.palette.text.secondary, bg: panel, threshold: 4.5 },
     { pair: 'text.muted / surface.base', fg: theme.palette.text.muted, bg: base, threshold: 3.0 },

@@ -3,10 +3,12 @@
  * @module core/compiler
  */
 
+import { buildBackdropCss, normalizeBackdropMode } from './backdrop.mjs';
 import { buildMotionCss, normalizeMotionLevel } from './motion.mjs';
+import { buildOpticalCss, normalizeOpticalMode } from './optical.mjs';
 import { validateTheme } from './schema.mjs';
 
-const TOKEN_ROOT_KEYS = ['palette', 'typography', 'geometry', 'motion'];
+const TOKEN_ROOT_KEYS = ['palette', 'typography', 'geometry', 'motion', 'optical', 'syntax'];
 
 /**
  * Flatten nested theme token branches into dot-path key/value pairs.
@@ -69,7 +71,9 @@ function formatRuleBlock(selector, entries) {
  *   tokenMap: import('./types.mjs').HostTokenMap,
  *   patchesCss?: string,
  *   safeMode?: boolean,
- *   motionLevel?: 'off' | 'subtle' | 'expressive'
+ *   motionLevel?: 'off' | 'subtle' | 'expressive',
+ *   opticalMode?: 'prism' | 'solid',
+ *   backdropMode?: 'off' | 'gemini' | 'aurora' | 'starfield' | 'waves'
  * }} options
  * @returns {import('./types.mjs').CompileResult}
  */
@@ -79,6 +83,8 @@ export function compileTheme({
   patchesCss = '',
   safeMode = false,
   motionLevel = 'subtle',
+  opticalMode = 'prism',
+  backdropMode = 'gemini',
 }) {
   const validation = validateTheme(theme);
   if (!validation.ok) {
@@ -131,23 +137,36 @@ export function compileTheme({
 
   const unmappedTokens = Object.keys(flat).filter((key) => !referencedTokens.has(key));
 
+  const useImportant = Boolean(tokenMap?.important);
+  const rootSelector =
+    typeof tokenMap?.rootSelector === 'string' && tokenMap.rootSelector.trim()
+      ? tokenMap.rootSelector.trim()
+      : ':root';
+  const withImportance = (val) => (useImportant ? `${val} !important` : val);
+
   const sharedDeclarations = [
-    ['color-scheme', theme.appearance],
+    ['color-scheme', withImportance(theme.appearance)],
     ...polyprismVars,
-    ...hostVars,
+    ...hostVars.map(([name, val]) => /** @type {[string, string]} */ ([name, withImportance(val)])),
   ];
 
   const effectiveMotion = safeMode ? 'off' : normalizeMotionLevel(motionLevel);
+  const effectiveOptical = safeMode ? 'solid' : normalizeOpticalMode(opticalMode);
+  const effectiveBackdrop = safeMode ? 'off' : normalizeBackdropMode(backdropMode);
   const motionCss = buildMotionCss(theme, effectiveMotion);
+  const opticalCss = buildOpticalCss(theme, effectiveOptical);
+  const backdropCss = buildBackdropCss(theme, effectiveBackdrop);
 
   const trimmedPatches = patchesCss.trim();
   const mainParts = [
-    `/* Polyprism theme: ${theme.id} (${theme.appearance})${safeMode ? ' [safe-mode]' : ''} [motion:${effectiveMotion}] */`,
-    formatRuleBlock(':root', sharedDeclarations),
+    `/* Polyprism theme: ${theme.id} (${theme.appearance})${safeMode ? ' [safe-mode]' : ''} [optical:${effectiveOptical}] [backdrop:${effectiveBackdrop}] [motion:${effectiveMotion}] */`,
+    formatRuleBlock(rootSelector, sharedDeclarations),
   ];
   if (!safeMode && trimmedPatches) {
     mainParts.push(trimmedPatches);
   }
+  mainParts.push(opticalCss);
+  mainParts.push(backdropCss);
   mainParts.push(motionCss);
 
   const rawShadowPatches = tokenMap?.shadowPatches;
@@ -179,6 +198,8 @@ export function compileTheme({
       unknownTokenRefs,
       safeMode,
       motionLevel: effectiveMotion,
+      opticalMode: effectiveOptical,
+      backdropMode: effectiveBackdrop,
     },
   };
 }

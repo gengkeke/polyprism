@@ -8,6 +8,20 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { listTargets } from './core/cdp.mjs';
 import { compileTheme } from './core/compiler.mjs';
+import {
+  createAutoInjectDaemon,
+  getDaemonStatus,
+  startDaemon,
+  stopDaemon,
+} from './core/daemon.mjs';
+import { fetchMediaPack, listMediaPacks } from './core/media-packs.mjs';
+import {
+  DEFAULT_MEDIA_PORT,
+  ensureMediaServerRunning,
+  getMediaServerStatus,
+  startMediaServerInProcess,
+  stopMediaServer,
+} from './core/media-server.mjs';
 import { auditThemeContrast, validateTheme } from './core/schema.mjs';
 import { loadAllThemes } from './core/themes.mjs';
 import { antigravityAdapter } from './hosts/antigravity/adapter.mjs';
@@ -17,9 +31,15 @@ import {
   runInstall,
   runRelaunch,
   runRollback,
+  runThemeBackdrop,
+  runThemeBeam,
+  runThemeBoot,
+  runThemeHome,
   runThemeImport,
   runThemeMotion,
+  runThemeOptical,
   runThemeUse,
+  runThemeWallpaper,
   runUninstall,
   runUpgrade,
   runVerify,
@@ -47,23 +67,33 @@ function getFlagValue(args, flag) {
  * Print CLI usage information.
  */
 function printHelp() {
-  console.log(`Polyprism CLI (v0.1.0 - Phase 2)
+  console.log(`Polyprism CLI (v0.1.0)
 
 Usage:
   node install.mjs doctor
   node install.mjs probe [--smoke-test]
-  node install.mjs install [--theme <id>] [--motion <off|subtle|expressive>] [--safe-mode] [--no-launcher] [--include-ide] [--no-inject] [--dry-run]
+  node install.mjs install [--theme <id>] [--optical <prism|solid>] [--backdrop <off|gemini|aurora|starfield|waves>] [--beam <always|active|off>] [--motion <off|subtle|expressive>] [--wallpaper <off|image|video|custom>] [--wallpaper-pack <builtin|gemini|deepseek|claude|codex>] [--wallpaper-file <path>] [--wallpaper-opacity <n>] [--wallpaper-blur <n>] [--boot <on|off>] [--boot-volume <0-1>] [--home <on|off>] [--safe-mode] [--no-launcher] [--include-ide] [--no-inject] [--dry-run]
   node install.mjs verify [--safe-mode] [--offline]
   node install.mjs relaunch [--dry-run]
   node install.mjs upgrade [--no-inject] [--dry-run]
   node install.mjs rollback [<snapshot-id> | --list] [--restore-launcher] [--no-inject] [--dry-run]
   node install.mjs uninstall [--purge-user] [--dry-run]
+  node install.mjs daemon <start|stop|status|run> [--interval <ms>]
+  node install.mjs media list
+  node install.mjs media fetch <gemini|deepseek|claude|codex> [--only <preview,loop,intro>]
+  node install.mjs media server <start|stop|status|run> [--port <port>] [--user-dir <dir>]
   node install.mjs studio [--port <port>] [--watch] [--no-inject]
   node install.mjs theme list
   node install.mjs theme check [id]
-  node install.mjs theme compile <id> [--motion <off|subtle|expressive>] [--safe-mode]
+  node install.mjs theme compile <id> [--optical <prism|solid>] [--backdrop <off|gemini|aurora|starfield|waves>] [--motion <off|subtle|expressive>] [--safe-mode]
   node install.mjs theme use <id> [--safe-mode] [--no-inject] [--dry-run]
+  node install.mjs theme optical <prism|solid> [--no-inject] [--dry-run]
+  node install.mjs theme backdrop <off|gemini|aurora|starfield|waves> [--no-inject] [--dry-run]
+  node install.mjs theme beam <always|active|off> [--no-inject] [--dry-run]
   node install.mjs theme motion <off|subtle|expressive> [--no-inject] [--dry-run]
+  node install.mjs theme wallpaper <off|image|video|custom> [--pack <builtin|gemini|deepseek|claude|codex>] [--file <path>] [--opacity <0.10-1>] [--blur <0-24>] [--no-inject] [--dry-run]
+  node install.mjs theme boot <on|off|replay> [--pack <builtin|gemini|deepseek|claude|codex>] [--volume <0-1>] [--no-inject] [--dry-run]
+  node install.mjs theme home <on|off> [--no-inject] [--dry-run]
   node install.mjs theme import <file> [--id <id>] [--name <name>] [--save] [--no-auto-fix]
 `);
 }
@@ -166,7 +196,23 @@ async function cmdProbe(args) {
  */
 async function cmdInstall(args) {
   const themeId = getFlagValue(args, '--theme') ?? 'ink';
+  const opticalMode = /** @type {any} */ (getFlagValue(args, '--optical') ?? 'prism');
+  const backdropMode = /** @type {any} */ (getFlagValue(args, '--backdrop') ?? 'gemini');
+  const beamMode = /** @type {any} */ (getFlagValue(args, '--beam') ?? 'always');
   const motionLevel = /** @type {any} */ (getFlagValue(args, '--motion') ?? 'subtle');
+  const wallpaperMode = /** @type {any} */ (getFlagValue(args, '--wallpaper') ?? 'off');
+  const wallpaperPack = /** @type {any} */ (getFlagValue(args, '--wallpaper-pack') ?? 'builtin');
+  const wallpaperCustomPath = getFlagValue(args, '--wallpaper-file') ?? null;
+  const wallpaperOpacityRaw = getFlagValue(args, '--wallpaper-opacity');
+  const wallpaperOpacity = wallpaperOpacityRaw !== undefined ? Number(wallpaperOpacityRaw) : 0.72;
+  const wallpaperBlurRaw = getFlagValue(args, '--wallpaper-blur');
+  const wallpaperBlur = wallpaperBlurRaw !== undefined ? Number(wallpaperBlurRaw) : 0;
+  const bootRaw = getFlagValue(args, '--boot');
+  const bootEnabled = bootRaw ? bootRaw.toLowerCase() === 'on' || bootRaw.toLowerCase() === 'true' : false;
+  const bootVolRaw = getFlagValue(args, '--boot-volume');
+  const bootVolume = bootVolRaw !== undefined ? Number(bootVolRaw) : 0.8;
+  const homeRaw = getFlagValue(args, '--home');
+  const homeEnhance = homeRaw ? homeRaw.toLowerCase() !== 'off' && homeRaw.toLowerCase() !== 'false' : true;
   const safeMode = args.includes('--safe-mode');
   const noLauncher = args.includes('--no-launcher');
   const includeIde = args.includes('--include-ide');
@@ -175,7 +221,18 @@ async function cmdInstall(args) {
 
   const res = await runInstall({
     themeId,
+    opticalMode,
+    backdropMode,
+    beamMode,
     motionLevel,
+    wallpaperMode,
+    wallpaperPack,
+    wallpaperCustomPath,
+    wallpaperOpacity,
+    wallpaperBlur,
+    bootEnabled,
+    bootVolume,
+    homeEnhance,
     safeMode,
     noLauncher,
     includeIde,
@@ -185,7 +242,13 @@ async function cmdInstall(args) {
 
   console.log(`=== Polyprism Install${dryRun ? ' (dry-run)' : ''} ===`);
   console.log(`Theme         : ${res.themeId} (${res.appearance}) [WCAG AA: ${res.wcagPass ? 'PASS' : 'FAIL'}]`);
+  console.log(`Optical       : ${res.opticalMode}`);
+  console.log(`Backdrop      : ${res.backdropMode}`);
+  console.log(`Composer Beam : ${res.beamMode}`);
   console.log(`Motion        : ${res.motionLevel}`);
+  console.log(`Wallpaper     : ${res.wallpaperMode} [pack: ${wallpaperPack}]${res.wallpaperCustomPath ? ` (${res.wallpaperCustomPath})` : ''}`);
+  console.log(`Boot Intro    : ${bootEnabled ? `on (vol ${bootVolume})` : 'off'}`);
+  console.log(`New Chat Home : ${res.homeEnhance ? 'on' : 'off'}`);
   console.log(`Safe mode     : ${res.safeMode}`);
   console.log(`Config        : ${res.configPath}`);
   console.log(`Custom CSS    : ${res.customCssPath}`);
@@ -390,11 +453,13 @@ async function cmdTheme(args) {
   if (sub === 'compile') {
     const id = args[1];
     if (!id || id.startsWith('--')) {
-      console.error('Usage: node install.mjs theme compile <id> [--motion <off|subtle|expressive>] [--safe-mode]');
+      console.error('Usage: node install.mjs theme compile <id> [--optical <prism|solid>] [--motion <off|subtle|expressive>] [--safe-mode]');
       process.exitCode = 1;
       return;
     }
     const safeMode = args.includes('--safe-mode');
+    const opticalMode = /** @type {any} */ (getFlagValue(args, '--optical') ?? 'prism');
+    const backdropMode = /** @type {any} */ (getFlagValue(args, '--backdrop') ?? 'gemini');
     const motionLevel = /** @type {any} */ (getFlagValue(args, '--motion') ?? 'subtle');
     const match = themes.find((t) => t.theme.id === id);
     if (!match) {
@@ -411,10 +476,14 @@ async function cmdTheme(args) {
       patchesCss,
       safeMode,
       motionLevel,
+      opticalMode,
+      backdropMode,
     });
 
     console.log(`=== Compiled Theme: ${compiled.themeId} (${compiled.appearance}) ===`);
     console.log(`Safe mode        : ${compiled.stats.safeMode}`);
+    console.log(`Optical mode     : ${compiled.stats.opticalMode}`);
+    console.log(`Backdrop mode    : ${compiled.stats.backdropMode}`);
     console.log(`Motion level     : ${compiled.stats.motionLevel}`);
     console.log(`Anti-FOUC bg     : ${compiled.antiFoucBg}`);
     console.log(`Polyprism vars   : ${compiled.stats.polyprismVarCount}`);
@@ -446,6 +515,23 @@ async function cmdTheme(args) {
     return;
   }
 
+  if (sub === 'optical') {
+    const mode = args[1];
+    if (!mode || mode.startsWith('--')) {
+      console.error('Usage: node install.mjs theme optical <prism|solid> [--no-inject] [--dry-run]');
+      process.exitCode = 1;
+      return;
+    }
+    const noInject = args.includes('--no-inject');
+    const dryRun = args.includes('--dry-run');
+    const res = await runThemeOptical({ mode, noInject, dryRun });
+    console.log(`=== Polyprism Optical${dryRun ? ' (dry-run)' : ''} ===`);
+    console.log(`Active Theme  : ${res.activeTheme}`);
+    console.log(`Optical Mode  : ${res.opticalMode}`);
+    console.log(`Injection     : ${res.injectionStatus}`);
+    return;
+  }
+
   if (sub === 'motion') {
     const level = args[1];
     if (!level || level.startsWith('--')) {
@@ -459,6 +545,104 @@ async function cmdTheme(args) {
     console.log(`=== Polyprism Motion${dryRun ? ' (dry-run)' : ''} ===`);
     console.log(`Active Theme  : ${res.activeTheme}`);
     console.log(`Motion Level  : ${res.motionLevel}`);
+    console.log(`Injection     : ${res.injectionStatus}`);
+    return;
+  }
+
+  if (sub === 'backdrop') {
+    const mode = args[1];
+    if (!mode || mode.startsWith('--')) {
+      console.error('Usage: node install.mjs theme backdrop <off|gemini|aurora|starfield|waves> [--no-inject] [--dry-run]');
+      process.exitCode = 1;
+      return;
+    }
+    const noInject = args.includes('--no-inject');
+    const dryRun = args.includes('--dry-run');
+    const res = await runThemeBackdrop({ mode, noInject, dryRun });
+    console.log(`=== Polyprism Backdrop${dryRun ? ' (dry-run)' : ''} ===`);
+    console.log(`Active Theme  : ${res.activeTheme}`);
+    console.log(`Backdrop Mode : ${res.backdropMode}`);
+    console.log(`Injection     : ${res.injectionStatus}`);
+    return;
+  }
+
+  if (sub === 'beam') {
+    const mode = args[1];
+    if (!mode || mode.startsWith('--')) {
+      console.error('Usage: node install.mjs theme beam <always|active|off> [--no-inject] [--dry-run]');
+      process.exitCode = 1;
+      return;
+    }
+    const noInject = args.includes('--no-inject');
+    const dryRun = args.includes('--dry-run');
+    const res = await runThemeBeam({ mode, noInject, dryRun });
+    console.log(`=== Polyprism Composer Beam${dryRun ? ' (dry-run)' : ''} ===`);
+    console.log(`Active Theme  : ${res.activeTheme}`);
+    console.log(`Beam Mode     : ${res.beamMode}`);
+    console.log(`Injection     : ${res.injectionStatus}`);
+    return;
+  }
+
+  if (sub === 'wallpaper') {
+    const mode = args[1];
+    const pack = getFlagValue(args, '--pack');
+    const filePath = getFlagValue(args, '--file');
+    const opacityRaw = getFlagValue(args, '--opacity');
+    const blurRaw = getFlagValue(args, '--blur');
+    const opacity = opacityRaw !== undefined ? Number(opacityRaw) : undefined;
+    const blur = blurRaw !== undefined ? Number(blurRaw) : undefined;
+    if (!mode || mode.startsWith('--')) {
+      console.error('Usage: node install.mjs theme wallpaper <off|image|video|custom> [--pack <id>] [--file <path>] [--opacity <n>] [--blur <n>] [--no-inject] [--dry-run]');
+      process.exitCode = 1;
+      return;
+    }
+    const noInject = args.includes('--no-inject');
+    const dryRun = args.includes('--dry-run');
+    const res = await runThemeWallpaper({ mode, pack, filePath, opacity, blur, noInject, dryRun });
+    console.log(`=== Polyprism Wallpaper${dryRun ? ' (dry-run)' : ''} ===`);
+    console.log(`Active Theme  : ${res.activeTheme}`);
+    console.log(`Wallpaper     : ${res.wallpaperMode} [pack: ${res.wallpaperPack}]${res.wallpaperCustomPath ? ` (${res.wallpaperCustomPath})` : ''}`);
+    console.log(`Opacity/Blur  : ${res.wallpaperOpacity} / ${res.wallpaperBlur}px`);
+    console.log(`Injection     : ${res.injectionStatus}`);
+    return;
+  }
+
+  if (sub === 'boot') {
+    const action = args[1] || 'on';
+    const pack = getFlagValue(args, '--pack');
+    const volumeRaw = getFlagValue(args, '--volume');
+    const volume = volumeRaw !== undefined ? Number(volumeRaw) : undefined;
+    const noInject = args.includes('--no-inject');
+    const dryRun = args.includes('--dry-run');
+    const res = await runThemeBoot({ action, pack, volume, noInject, dryRun });
+    console.log(`=== Polyprism Boot Intro${dryRun ? ' (dry-run)' : ''} ===`);
+    console.log(`Action        : ${res.action}`);
+    console.log(`Pack          : ${res.wallpaperPack}`);
+    console.log(`Boot Enabled  : ${res.bootEnabled ? 'on' : 'off'} (volume ${res.bootVolume})`);
+    console.log(`Injection     : ${res.injectionStatus}`);
+    return;
+  }
+
+  if (sub === 'home') {
+    const raw = args[1];
+    if (!raw || raw.startsWith('--')) {
+      console.error('Usage: node install.mjs theme home <on|off> [--no-inject] [--dry-run]');
+      process.exitCode = 1;
+      return;
+    }
+    const normalized = raw.trim().toLowerCase();
+    if (!['on', 'off', 'true', 'false'].includes(normalized)) {
+      console.error(`Invalid home flag "${raw}". Use on or off.`);
+      process.exitCode = 1;
+      return;
+    }
+    const enabled = normalized === 'on' || normalized === 'true';
+    const noInject = args.includes('--no-inject');
+    const dryRun = args.includes('--dry-run');
+    const res = await runThemeHome({ enabled, noInject, dryRun });
+    console.log(`=== Polyprism New Chat Home${dryRun ? ' (dry-run)' : ''} ===`);
+    console.log(`Active Theme  : ${res.activeTheme}`);
+    console.log(`Home Studio   : ${res.homeEnhance ? 'on' : 'off'}`);
     console.log(`Injection     : ${res.injectionStatus}`);
     return;
   }
@@ -496,6 +680,155 @@ async function cmdTheme(args) {
   process.exitCode = 1;
 }
 
+async function cmdMedia(args) {
+  const sub = args[0] || 'list';
+  const userDir = getFlagValue(args, '--user-dir');
+
+  if (sub === 'list') {
+    const packs = await listMediaPacks({ userDir });
+    console.log('=== Polyprism Media & Animation Packs ===');
+    for (const p of packs) {
+      const flags = [
+        p.readyPreview ? 'preview:OK' : 'preview:-',
+        p.readyLoop ? 'loop:OK' : 'loop:-',
+        p.readyIntro ? 'intro:OK' : 'intro:-',
+      ].join(' ');
+      console.log(`- ${p.id.padEnd(9)} ${p.name} [${p.license}] (${flags})`);
+    }
+    return;
+  }
+
+  if (sub === 'fetch') {
+    const packId = args[1];
+    if (!packId || packId.startsWith('--')) {
+      console.error('Usage: node install.mjs media fetch <gemini|deepseek|claude|codex> [--only <preview,loop,intro>]');
+      process.exitCode = 1;
+      return;
+    }
+    const onlyRaw = getFlagValue(args, '--only');
+    const only = onlyRaw
+      ? /** @type {any} */ (onlyRaw.split(',').map((s) => s.trim()).filter(Boolean))
+      : ['preview', 'loop', 'intro', 'license'];
+    console.log(`Fetching pack "${packId}" from wynneceles/ai-boot-animations (CC BY-NC-ND 4.0)...`);
+    const res = await fetchMediaPack(/** @type {any} */ (packId), {
+      userDir,
+      only,
+      onProgress: (ev) => {
+        const mb = (ev.bytes / (1024 * 1024)).toFixed(2);
+        console.log(`  + ${ev.localName} (${mb} MB via ${ev.source})`);
+      },
+    });
+    console.log(`=== Media Fetch Complete ===`);
+    console.log(`Pack Dir      : ${res.dir}`);
+    console.log(`License       : ${res.license}`);
+    return;
+  }
+
+  if (sub === 'server') {
+    const act = args[1] || 'status';
+    const portRaw = getFlagValue(args, '--port');
+    const port = portRaw !== undefined ? Number.parseInt(portRaw, 10) : DEFAULT_MEDIA_PORT;
+
+    if (act === 'start') {
+      const st = await ensureMediaServerRunning({ userDir, port });
+      console.log('=== Polyprism Media Server Start ===');
+      console.log(`Running       : ${st.running}`);
+      console.log(`URL           : ${st.url ?? 'unavailable'}`);
+      console.log(`PID           : ${st.pid ?? 'none'}`);
+      return;
+    }
+    if (act === 'stop') {
+      const st = await stopMediaServer(userDir);
+      console.log('=== Polyprism Media Server Stop ===');
+      console.log(`Stopped       : ${st.stopped} (PID ${st.pid ?? 'none'})`);
+      return;
+    }
+    if (act === 'status') {
+      const st = await getMediaServerStatus(userDir);
+      console.log('=== Polyprism Media Server Status ===');
+      console.log(`Running       : ${st.running ? `yes (${st.url}, PID ${st.pid})` : 'no'}`);
+      return;
+    }
+    if (act === 'run') {
+      const handle = await startMediaServerInProcess({ port, userDir });
+      console.log(`Media server listening on ${handle.url}`);
+      await new Promise((resolveDone) => {
+        const stop = async () => {
+          await handle.close();
+          resolveDone(undefined);
+        };
+        process.once('SIGINT', stop);
+        process.once('SIGTERM', stop);
+      });
+      return;
+    }
+  }
+
+  console.error(`Unknown media subcommand: "${sub}"`);
+  printHelp();
+  process.exitCode = 1;
+}
+
+async function cmdDaemon(args) {
+  const sub = args[0] || 'status';
+  const userDir = getFlagValue(args, '--user-dir');
+  const intervalRaw = getFlagValue(args, '--interval');
+  const pollIntervalMs = intervalRaw !== undefined ? Number.parseInt(intervalRaw, 10) : 2500;
+
+  if (sub === 'start') {
+    const res = await startDaemon({ userDir, pollIntervalMs });
+    console.log('=== Polyprism Daemon Start ===');
+    console.log(`Status        : ${res.alreadyRunning ? 'already running' : 'started'}`);
+    console.log(`PID           : ${res.pid}`);
+    console.log(`PID File      : ${res.pidPath}`);
+    return;
+  }
+
+  if (sub === 'stop') {
+    const res = await stopDaemon(userDir);
+    console.log('=== Polyprism Daemon Stop ===');
+    console.log(
+      `Status        : ${res.stopped ? `stopped PID ${res.pid}` : res.staleCleaned ? 'cleaned stale pid' : 'not running'}`
+    );
+    return;
+  }
+
+  if (sub === 'status') {
+    const st = await getDaemonStatus(userDir);
+    console.log('=== Polyprism Daemon Status ===');
+    console.log(`Running       : ${st.running ? `yes (PID ${st.pid})` : 'no'}`);
+    if (st.stalePid !== null) {
+      console.log(`Stale PID     : ${st.stalePid}`);
+    }
+    if (st.status) {
+      console.log(`Theme         : ${st.status.activeTheme ?? 'unknown'}`);
+      console.log(`Last Tick     : ${st.status.lastTickAt ?? 'never'}`);
+      console.log(`Inject Count  : ${st.status.injectCount ?? 0}`);
+      console.log(`Last Port     : ${st.status.lastPort ?? 'none'}`);
+      if (st.status.lastError) console.log(`Last Error    : ${st.status.lastError}`);
+    }
+    return;
+  }
+
+  if (sub === 'run') {
+    const daemon = createAutoInjectDaemon({ userDir, pollIntervalMs });
+    await daemon.start();
+    await new Promise((resolveDone) => {
+      const stop = async () => {
+        await daemon.stop();
+        resolveDone(undefined);
+      };
+      process.once('SIGINT', stop);
+      process.once('SIGTERM', stop);
+    });
+    return;
+  }
+
+  console.error(`Unknown daemon subcommand: "${sub}"`);
+  printHelp();
+  process.exitCode = 1;
+}
+
 async function main() {
   const args = process.argv.slice(2);
   const cmd = args[0];
@@ -514,6 +847,8 @@ async function main() {
     upgrade: () => cmdUpgrade(args.slice(1)),
     rollback: () => cmdRollback(args.slice(1)),
     uninstall: () => cmdUninstall(args.slice(1)),
+    daemon: () => cmdDaemon(args.slice(1)),
+    media: () => cmdMedia(args.slice(1)),
     studio: () => cmdStudio(args.slice(1)),
     theme: () => cmdTheme(args.slice(1)),
   };

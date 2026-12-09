@@ -21,8 +21,9 @@ test('compileTheme outputs mainCss, shadowCss, antiFoucBg, and respects safeMode
   assert.equal(normal.antiFoucBg, theme.palette.surface.base);
   assert.ok(normal.stats.mappedHostVarCount > 0);
   assert.equal(normal.stats.unknownTokenRefs.length, 0);
-  assert.ok(normal.mainCss.includes('--polyprism-palette-surface-base: #0B0F17;'));
-  assert.ok(normal.mainCss.includes('--background: #0B0F17;'));
+  assert.ok(normal.mainCss.includes(`--polyprism-palette-surface-base: ${theme.palette.surface.base};`));
+  assert.ok(normal.mainCss.includes(`--background: ${theme.palette.surface.base} !important;`));
+  assert.ok(normal.mainCss.includes(':root, body, body.theme-light, body.theme-dark'));
   assert.ok(normal.mainCss.includes('custom-patch-sentinel'));
   assert.ok(normal.shadowCss.includes(':host, :root'));
   assert.ok(normal.shadowCss.includes('var(--polyprism-palette-text-primary)'));

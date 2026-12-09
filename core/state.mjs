@@ -19,6 +19,17 @@ export const DEFAULT_CONFIG = Object.freeze({
   safeMode: false,
   motionEnabled: true,
   motionLevel: 'subtle',
+  opticalMode: 'prism',
+  backdropMode: 'gemini',
+  beamMode: 'always',
+  wallpaperMode: 'off',
+  wallpaperPack: 'builtin',
+  wallpaperCustomPath: null,
+  wallpaperOpacity: 0.72,
+  wallpaperBlur: 0,
+  bootEnabled: false,
+  bootVolume: 0.8,
+  homeEnhance: true,
   yieldOnNativeAppearanceChange: true,
   installedAt: null,
   updatedAt: null,
@@ -34,7 +45,9 @@ export const DEFAULT_CONFIG = Object.freeze({
  *   themesDir: string,
  *   backupsDir: string,
  *   shortcutsBackupDir: string,
- *   snapshotsDir: string
+ *   snapshotsDir: string,
+ *   daemonPidPath: string,
+ *   daemonStatusPath: string
  * }}
  */
 export function getUserPaths(userDir = DEFAULT_USER_DIR) {
@@ -48,6 +61,8 @@ export function getUserPaths(userDir = DEFAULT_USER_DIR) {
     backupsDir,
     shortcutsBackupDir: join(backupsDir, 'shortcuts'),
     snapshotsDir: join(root, 'snapshots'),
+    daemonPidPath: join(root, 'daemon.pid'),
+    daemonStatusPath: join(root, 'daemon-status.json'),
   };
 }
 
@@ -321,6 +336,8 @@ export async function purgeUserState(userDir = DEFAULT_USER_DIR) {
   const targets = [
     paths.configPath,
     paths.customCssPath,
+    paths.daemonPidPath,
+    paths.daemonStatusPath,
     join(paths.userDir, 'probe-report.json'),
     paths.snapshotsDir,
     paths.backupsDir,

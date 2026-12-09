@@ -1,0 +1,93 @@
+{
+  "id": "caomo",
+  "name": "Caomo 草墨",
+  "description": "Botanical limestone and warm rice-paper daylight surface with inkstone typography, sage caustics, and forest-moss accents.",
+  "appearance": "light",
+  "palette": {
+    "surface": {
+      "base": "#F3F4EE",
+      "panel": "#EAECE4",
+      "elevated": "#FAFBF7",
+      "overlay": "#DFE4D9"
+    },
+    "text": {
+      "primary": "#1C2420",
+      "secondary": "#3A4640",
+      "muted": "#58665E"
+    },
+    "accent": {
+      "primary": "#2D6A4F",
+      "hover": "#23533D",
+      "foreground": "#F8FAF8"
+    },
+    "border": {
+      "subtle": "#D9DFD3",
+      "default": "#C3CCB9",
+      "strong": "#8C9B84"
+    },
+    "status": {
+      "info": "#2563EB",
+      "success": "#2D6A4F",
+      "warning": "#B45309",
+      "danger": "#C53030"
+    },
+    "code": {
+      "background": "#E7EBE2",
+      "text": "#1E2622"
+    }
+  },
+  "optical": {
+    "glassBg": "rgba(234, 236, 228, 0.68)",
+    "glassBgStrong": "rgba(250, 251, 247, 0.84)",
+    "sheetBg": "rgba(244, 246, 242, 0.62)",
+    "glassBlur": "18px",
+    "glassSaturate": "165%",
+    "specularEdge": "rgba(255, 255, 255, 0.86)",
+    "specularEdgeStrong": "rgba(255, 255, 255, 0.95)",
+    "grainOpacity": "0.026",
+    "ambientGlow": "radial-gradient(960px circle at 16% -10%, rgba(45, 106, 79, 0.10), transparent 56%), radial-gradient(760px circle at 88% -6%, rgba(116, 140, 105, 0.09), transparent 52%)",
+    "prismRim": "linear-gradient(135deg, rgba(255, 255, 255, 0.92) 0%, rgba(45, 106, 79, 0.22) 40%, rgba(140, 155, 132, 0.22) 74%, rgba(82, 121, 111, 0.24) 100%)",
+    "prismRimFocus": "linear-gradient(125deg, rgba(45, 106, 79, 0.82) 0%, rgba(82, 121, 111, 0.72) 50%, rgba(116, 165, 127, 0.76) 100%)",
+    "prismGradient": "linear-gradient(125deg, rgba(45, 106, 79, 0.34), rgba(82, 121, 111, 0.28), rgba(116, 165, 127, 0.26))",
+    "shadowCard": "0 10px 26px -10px rgba(28, 36, 32, 0.12), 0 2px 6px rgba(28, 36, 32, 0.05)",
+    "shadowFloat": "0 22px 48px -16px rgba(28, 36, 32, 0.18), 0 6px 14px rgba(28, 36, 32, 0.07)"
+  },
+  "syntax": {
+    "comment": "#66746C",
+    "punctuation": "#58665E",
+    "property": "#1D4E3B",
+    "deleted": "#C53030",
+    "inserted": "#2D6A4F",
+    "tag": "#2D6A4F",
+    "constant": "#6B4F8A",
+    "number": "#B45309",
+    "string": "#1E6B52",
+    "attrName": "#2B6CB0",
+    "builtin": "#3D5A80",
+    "operator": "#4A5952",
+    "variable": "#1E2622",
+    "attrValue": "#2D6A4F",
+    "keyword": "#2C5282",
+    "function": "#23533D",
+    "className": "#9C4221",
+    "regex": "#9B2C5D",
+    "defaultFg": "#1E2622"
+  },
+  "typography": {
+    "sans": "\"Inter\", \"Segoe UI\", \"Microsoft YaHei UI\", system-ui, sans-serif",
+    "mono": "\"JetBrains Mono\", \"Cascadia Code\", \"Consolas\", monospace",
+    "baseSize": "13.5px",
+    "lineHeight": "1.55"
+  },
+  "geometry": {
+    "radiusSm": "6px",
+    "radiusMd": "10px",
+    "radiusLg": "14px",
+    "density": "comfortable"
+  },
+  "motion": {
+    "durationFast": "120ms",
+    "durationNormal": "220ms",
+    "easing": "cubic-bezier(0.22, 1, 0.36, 1)"
+  }
+}

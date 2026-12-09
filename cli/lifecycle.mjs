@@ -1,5 +1,5 @@
 /**
- * Full lifecycle orchestrator: install, theme use/motion/import, verify, relaunch, upgrade, rollback, uninstall.
+ * Full lifecycle orchestrator: install, theme use/motion/optical/import, verify, relaunch, upgrade, rollback, uninstall.
  * @module cli/lifecycle
  */
 
@@ -8,12 +8,35 @@ import { readFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import {
+  BACKDROP_MODES,
+  buildBackdropRuntimeScript,
+  normalizeBackdropMode,
+  resolveConfigBackdropMode,
+} from '../core/backdrop.mjs';
+import {
+  BEAM_MODES,
+  buildBeamRuntimeScript,
+  normalizeBeamMode,
+  resolveConfigBeamMode,
+} from '../core/beam-runtime.mjs';
+import { buildBootRuntimeScript, clampBootVolume } from '../core/boot-runtime.mjs';
 import { CdpSession, listTargets } from '../core/cdp.mjs';
 import { compileTheme } from '../core/compiler.mjs';
+import { stopDaemon } from '../core/daemon.mjs';
+import { buildHomeRuntimeScript } from '../core/home-runtime.mjs';
 import { importVsCodeThemeFile } from '../core/import-vscode.mjs';
 import { injectThemeToSession, removeFromSession, verifySession } from '../core/injector.mjs';
 import { MARKER_END, MARKER_START } from '../core/markers.mjs';
+import {
+  MEDIA_PACK_IDS,
+  buildPackMediaUrls,
+  listMediaPacks,
+  normalizeMediaPack,
+} from '../core/media-packs.mjs';
+import { ensureMediaServerRunning, stopMediaServer } from '../core/media-server.mjs';
 import { MOTION_LEVELS, normalizeMotionLevel, resolveConfigMotionLevel } from '../core/motion.mjs';
+import { OPTICAL_MODES, normalizeOpticalMode, resolveConfigOpticalMode } from '../core/optical.mjs';
 import { auditThemeContrast, validateTheme } from '../core/schema.mjs';
 import {
   clearCustomCss,
@@ -27,7 +50,17 @@ import {
   saveConfig,
   syncCustomCss,
 } from '../core/state.mjs';
-import { loadThemeById } from '../core/themes.mjs';
+import { loadAllThemes, loadThemeById } from '../core/themes.mjs';
+import { buildInAppUiScript, buildThemeCatalog } from '../core/ui-runtime.mjs';
+import {
+  WALLPAPER_MODES,
+  buildWallpaperRuntimeScript,
+  clampWallpaperBlur,
+  clampWallpaperOpacity,
+  loadWallpaperMediaPayload,
+  normalizeWallpaperMode,
+  resolveConfigWallpaper,
+} from '../core/wallpaper-runtime.mjs';
 import { antigravityAdapter } from '../hosts/antigravity/adapter.mjs';
 import {
   patchHostLaunchers,
@@ -44,6 +77,7 @@ const DEFAULT_ROOT_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..');
  *   themeId: string,
  *   safeMode?: boolean,
  *   motionLevel?: 'off' | 'subtle' | 'expressive',
+ *   opticalMode?: 'prism' | 'solid',
  *   rootDir?: string,
  *   userDir?: string,
  *   adapter?: import('../core/types.mjs').HostAdapter
@@ -53,6 +87,8 @@ async function compileValidatedTheme({
   themeId,
   safeMode = false,
   motionLevel = 'subtle',
+  opticalMode = 'prism',
+  backdropMode = 'gemini',
   rootDir = DEFAULT_ROOT_DIR,
   userDir,
   adapter = antigravityAdapter,
@@ -73,8 +109,209 @@ async function compileValidatedTheme({
 
   const tokenMap = await adapter.loadTokenMap();
   const patchesCss = await adapter.loadPatchesCss();
-  const compiled = compileTheme({ theme, tokenMap, patchesCss, safeMode, motionLevel });
-  return { theme, wcag, compiled };
+  const compiled = compileTheme({
+    theme,
+    tokenMap,
+    patchesCss,
+    safeMode,
+    motionLevel,
+    opticalMode,
+    backdropMode,
+  });
+  return { theme, wcag, compiled, tokenMap, patchesCss };
+}
+
+/**
+ * Build runtime extras (Settings Appearance card, dynamic Backdrop canvas, Composer Beam, Wallpaper & Home Studio).
+ */
+async function buildRuntimeExtras({
+  theme,
+  opticalMode,
+  backdropMode,
+  beamMode,
+  motionLevel,
+  wallpaper,
+  bootEnabled = false,
+  bootVolume = 0.8,
+  allowMediaServer = true,
+  homeEnhance = true,
+  safeMode = false,
+  rootDir = DEFAULT_ROOT_DIR,
+  userDir,
+  adapter = antigravityAdapter,
+}) {
+  if (safeMode) {
+    return {
+      inAppUiScript: '',
+      backdropScript: '',
+      beamScript: '',
+      wallpaperScript: '',
+      homeScript: '',
+      bootScript: '',
+    };
+  }
+
+  const wp = wallpaper ?? { mode: 'off', pack: 'builtin', customPath: null, opacity: 0.72, blur: 0 };
+  const packs = await listMediaPacks({ userDir, rootDir });
+  const needsMediaServer =
+    allowMediaServer &&
+    ((wp.mode !== 'off' && (wp.pack !== 'builtin' || wp.mode === 'video' || wp.mode === 'custom')) ||
+      Boolean(bootEnabled));
+
+  let mediaBaseUrl = null;
+  if (needsMediaServer) {
+    const srv = await ensureMediaServerRunning({ userDir, rootDir });
+    if (srv.running && srv.url) {
+      mediaBaseUrl = srv.url;
+    }
+  }
+  const packMedia = buildPackMediaUrls(packs, mediaBaseUrl);
+  const activePackMeta = packMedia[wp.pack] || {};
+
+  let inAppUiScript = '';
+  const items = await loadAllThemes({ rootDir, userDir });
+  const validThemes = items
+    .map((i) => i.theme)
+    .filter((t) => validateTheme(t).ok && auditThemeContrast(t).ok);
+  if (validThemes.length > 0) {
+    const [tokenMap, patchesCss] = await Promise.all([
+      adapter.loadTokenMap(),
+      adapter.loadPatchesCss(),
+    ]);
+    const catalog = buildThemeCatalog({ themes: validThemes, tokenMap, patchesCss });
+    inAppUiScript = buildInAppUiScript({
+      catalog,
+      activeThemeId: theme.id,
+      opticalMode,
+      backdropMode,
+      beamMode,
+      motionLevel,
+      wallpaperMode: wp.mode,
+      wallpaperPack: wp.pack,
+      availablePacks: packs.map((p) => ({
+        id: p.id,
+        name: p.name,
+        readyPreview: p.readyPreview,
+        readyLoop: p.readyLoop,
+        readyIntro: p.readyIntro,
+      })),
+      packMedia,
+      wallpaperOpacity: wp.opacity,
+      wallpaperBlur: wp.blur,
+      bootEnabled: Boolean(bootEnabled),
+      bootVolume: clampBootVolume(bootVolume),
+      homeEnhance,
+    });
+  }
+
+  const backdropScript = buildBackdropRuntimeScript({
+    appearance: theme.appearance,
+    backdropMode,
+    accentColor: theme.palette.accent.primary,
+    baseColor: theme.palette.surface.base,
+  });
+
+  const beamScript = buildBeamRuntimeScript({
+    beamMode,
+    appearance: theme.appearance,
+    themeId: theme.id,
+    accentColor: theme.palette.accent.primary,
+  });
+
+  const mediaPayload = mediaBaseUrl
+    ? { builtInImage: null, builtInVideo: null, customMedia: null }
+    : await loadWallpaperMediaPayload({
+        mode: wp.mode,
+        customPath: wp.customPath,
+        rootDir,
+      });
+  const wallpaperScript = buildWallpaperRuntimeScript({
+    mode: wp.mode,
+    pack: wp.pack,
+    opacity: wp.opacity,
+    blur: wp.blur,
+    appearance: theme.appearance,
+    packMedia,
+    customMediaUrl: mediaBaseUrl && wp.customPath ? `${mediaBaseUrl}/media/custom` : null,
+    ...mediaPayload,
+  });
+
+  const homeScript = buildHomeRuntimeScript({
+    enabled: homeEnhance,
+    themeName: theme.name,
+    backdropMode,
+    wallpaperMode: wp.mode,
+  });
+
+  const bootScript = buildBootRuntimeScript({
+    enabled: Boolean(bootEnabled),
+    packId: wp.pack,
+    introUrl: activePackMeta.introUrl || null,
+    volume: clampBootVolume(bootVolume),
+    fadeStartSeconds: activePackMeta.fadeStartSeconds,
+    fadeDurationSeconds: activePackMeta.fadeDurationSeconds,
+    autoPlay: true,
+  });
+
+  return { inAppUiScript, backdropScript, beamScript, wallpaperScript, homeScript, bootScript };
+}
+
+/**
+ * Inject compiled theme and runtime extras to all matching live CDP sessions.
+ */
+async function injectCompiledLive({
+  theme,
+  compiled,
+  beamMode = 'always',
+  wallpaper,
+  bootEnabled,
+  bootVolume,
+  homeEnhance,
+  safeMode = false,
+  yieldOnNativeAppearanceChange = true,
+  rootDir = DEFAULT_ROOT_DIR,
+  userDir,
+  adapter = antigravityAdapter,
+}) {
+  let effectiveWp = wallpaper;
+  let effectiveHome = homeEnhance;
+  let effectiveBoot = bootEnabled;
+  let effectiveBootVol = bootVolume;
+  if (
+    effectiveWp === undefined ||
+    effectiveHome === undefined ||
+    effectiveBoot === undefined ||
+    effectiveBootVol === undefined
+  ) {
+    const { config: cur } = await loadConfig(userDir);
+    if (effectiveWp === undefined) effectiveWp = resolveConfigWallpaper(cur);
+    if (effectiveHome === undefined) effectiveHome = cur.homeEnhance !== false;
+    if (effectiveBoot === undefined) effectiveBoot = Boolean(cur.bootEnabled);
+    if (effectiveBootVol === undefined) effectiveBootVol = clampBootVolume(cur.bootVolume ?? 0.8);
+  }
+
+  const extras = await buildRuntimeExtras({
+    theme,
+    opticalMode: compiled.stats.opticalMode,
+    backdropMode: compiled.stats.backdropMode,
+    beamMode,
+    motionLevel: compiled.stats.motionLevel,
+    wallpaper: effectiveWp,
+    bootEnabled: effectiveBoot,
+    bootVolume: effectiveBootVol,
+    allowMediaServer: true,
+    homeEnhance: effectiveHome,
+    safeMode,
+    rootDir,
+    userDir,
+    adapter,
+  });
+  return withLiveSessions(adapter, (session) =>
+    injectThemeToSession(session, compiled, {
+      yieldOnNativeAppearanceChange,
+      ...extras,
+    })
+  );
 }
 
 /**
@@ -154,6 +391,17 @@ export async function runInstall({
   themeId = 'ink',
   safeMode = false,
   motionLevel = 'subtle',
+  opticalMode = 'prism',
+  backdropMode = 'gemini',
+  beamMode = 'always',
+  wallpaperMode = 'off',
+  wallpaperPack = 'builtin',
+  wallpaperCustomPath = null,
+  wallpaperOpacity = 0.72,
+  wallpaperBlur = 0,
+  bootEnabled = false,
+  bootVolume = 0.8,
+  homeEnhance = true,
   noLauncher = false,
   includeIde = false,
   noInject = false,
@@ -165,10 +413,23 @@ export async function runInstall({
   const resolvedUserDir = userDir ? resolve(userDir) : getUserPaths().userDir;
   const paths = getUserPaths(resolvedUserDir);
   const normalizedMotion = normalizeMotionLevel(motionLevel);
-  const { compiled, wcag } = await compileValidatedTheme({
+  const normalizedOptical = normalizeOpticalMode(opticalMode);
+  const normalizedBackdrop = normalizeBackdropMode(backdropMode);
+  const normalizedBeam = normalizeBeamMode(beamMode);
+  const normalizedWpMode = normalizeWallpaperMode(wallpaperMode);
+  const normalizedWpPack = normalizeMediaPack(wallpaperPack);
+  const clampedOpacity = clampWallpaperOpacity(wallpaperOpacity);
+  const clampedBlur = clampWallpaperBlur(wallpaperBlur);
+  const effectiveBoot = Boolean(bootEnabled);
+  const clampedBootVol = clampBootVolume(bootVolume);
+  const effectiveHome = Boolean(homeEnhance);
+
+  const { theme, compiled, wcag } = await compileValidatedTheme({
     themeId,
     safeMode,
     motionLevel: normalizedMotion,
+    opticalMode: normalizedOptical,
+    backdropMode: normalizedBackdrop,
     rootDir,
     userDir: resolvedUserDir,
     adapter,
@@ -184,6 +445,17 @@ export async function runInstall({
       safeMode,
       motionEnabled: normalizedMotion !== 'off',
       motionLevel: normalizedMotion,
+      opticalMode: normalizedOptical,
+      backdropMode: normalizedBackdrop,
+      beamMode: normalizedBeam,
+      wallpaperMode: normalizedWpMode,
+      wallpaperPack: normalizedWpPack,
+      wallpaperCustomPath: wallpaperCustomPath || null,
+      wallpaperOpacity: clampedOpacity,
+      wallpaperBlur: clampedBlur,
+      bootEnabled: effectiveBoot,
+      bootVolume: clampedBootVol,
+      homeEnhance: effectiveHome,
     });
     cssResult = await syncCustomCss(resolvedUserDir, compiled.mainCss);
   }
@@ -203,9 +475,26 @@ export async function runInstall({
   let injectionStatus = dryRun ? 'dry_run' : noInject ? 'skipped' : 'pending_relaunch';
   let liveTargets = [];
   if (!dryRun && !noInject) {
-    const cdpRes = await withLiveSessions(adapter, (session) =>
-      injectThemeToSession(session, compiled, { yieldOnNativeAppearanceChange: true })
-    );
+    const cdpRes = await injectCompiledLive({
+      theme,
+      compiled,
+      beamMode: normalizedBeam,
+      wallpaper: {
+        mode: normalizedWpMode,
+        pack: normalizedWpPack,
+        customPath: wallpaperCustomPath || null,
+        opacity: clampedOpacity,
+        blur: clampedBlur,
+      },
+      bootEnabled: effectiveBoot,
+      bootVolume: clampedBootVol,
+      homeEnhance: effectiveHome,
+      safeMode,
+      yieldOnNativeAppearanceChange: true,
+      rootDir,
+      userDir: resolvedUserDir,
+      adapter,
+    });
     liveTargets = cdpRes.targets;
     if (cdpRes.available && cdpRes.targets.some((t) => t.ok)) {
       injectionStatus = 'injected';
@@ -221,6 +510,13 @@ export async function runInstall({
     appearance: compiled.appearance,
     safeMode,
     motionLevel: compiled.stats.motionLevel,
+    opticalMode: compiled.stats.opticalMode,
+    backdropMode: compiled.stats.backdropMode,
+    beamMode: normalizedBeam,
+    wallpaperMode: normalizedWpMode,
+    wallpaperOpacity: clampedOpacity,
+    wallpaperBlur: clampedBlur,
+    homeEnhance: effectiveHome,
     wcagPass: wcag.ok,
     configPath: configResult?.configPath ?? paths.configPath,
     customCssPath: cssResult?.customCssPath ?? paths.customCssPath,
@@ -236,6 +532,9 @@ export async function runInstall({
 export async function runThemeUse({
   themeId,
   safeMode,
+  opticalMode,
+  backdropMode,
+  beamMode,
   noInject = false,
   dryRun = false,
   userDir,
@@ -249,11 +548,22 @@ export async function runThemeUse({
   const { config: current } = await loadConfig(resolvedUserDir);
   const nextSafeMode = typeof safeMode === 'boolean' ? safeMode : Boolean(current.safeMode);
   const motionLevel = resolveConfigMotionLevel(current);
+  const nextOpticalMode = opticalMode
+    ? normalizeOpticalMode(opticalMode)
+    : resolveConfigOpticalMode(current);
+  const nextBackdropMode = backdropMode
+    ? normalizeBackdropMode(backdropMode)
+    : resolveConfigBackdropMode(current);
+  const nextBeamMode = beamMode
+    ? normalizeBeamMode(beamMode)
+    : resolveConfigBeamMode(current);
 
-  const { compiled } = await compileValidatedTheme({
+  const { theme, compiled } = await compileValidatedTheme({
     themeId,
     safeMode: nextSafeMode,
     motionLevel,
+    opticalMode: nextOpticalMode,
+    backdropMode: nextBackdropMode,
     rootDir,
     userDir: resolvedUserDir,
     adapter,
@@ -263,6 +573,9 @@ export async function runThemeUse({
     await saveConfig(resolvedUserDir, {
       activeTheme: compiled.themeId,
       safeMode: nextSafeMode,
+      opticalMode: nextOpticalMode,
+      backdropMode: nextBackdropMode,
+      beamMode: nextBeamMode,
     });
     await syncCustomCss(resolvedUserDir, compiled.mainCss);
   }
@@ -270,11 +583,16 @@ export async function runThemeUse({
   let injectionStatus = dryRun ? 'dry_run' : noInject ? 'skipped' : 'offline';
   let liveTargets = [];
   if (!dryRun && !noInject) {
-    const cdpRes = await withLiveSessions(adapter, (session) =>
-      injectThemeToSession(session, compiled, {
-        yieldOnNativeAppearanceChange: current.yieldOnNativeAppearanceChange,
-      })
-    );
+    const cdpRes = await injectCompiledLive({
+      theme,
+      compiled,
+      beamMode: nextBeamMode,
+      safeMode: nextSafeMode,
+      yieldOnNativeAppearanceChange: current.yieldOnNativeAppearanceChange,
+      rootDir,
+      userDir: resolvedUserDir,
+      adapter,
+    });
     liveTargets = cdpRes.targets;
     if (cdpRes.available && cdpRes.targets.some((t) => t.ok)) {
       injectionStatus = 'injected';
@@ -288,6 +606,9 @@ export async function runThemeUse({
     appearance: compiled.appearance,
     safeMode: nextSafeMode,
     motionLevel: compiled.stats.motionLevel,
+    opticalMode: compiled.stats.opticalMode,
+    backdropMode: compiled.stats.backdropMode,
+    beamMode: nextBeamMode,
     injectionStatus,
     liveTargets,
   };
@@ -310,11 +631,16 @@ export async function runThemeMotion({
   const resolvedUserDir = userDir ? resolve(userDir) : getUserPaths().userDir;
   const { config: current } = await loadConfig(resolvedUserDir);
   const activeTheme = current.activeTheme || 'ink';
+  const opticalMode = resolveConfigOpticalMode(current);
+  const backdropMode = resolveConfigBackdropMode(current);
+  const beamMode = resolveConfigBeamMode(current);
 
-  const { compiled } = await compileValidatedTheme({
+  const { theme, compiled } = await compileValidatedTheme({
     themeId: activeTheme,
     safeMode: Boolean(current.safeMode),
     motionLevel: /** @type {'off' | 'subtle' | 'expressive'} */ (level),
+    opticalMode,
+    backdropMode,
     rootDir,
     userDir: resolvedUserDir,
     adapter,
@@ -331,11 +657,16 @@ export async function runThemeMotion({
   let injectionStatus = dryRun ? 'dry_run' : noInject ? 'skipped' : 'offline';
   let liveTargets = [];
   if (!dryRun && !noInject) {
-    const cdpRes = await withLiveSessions(adapter, (session) =>
-      injectThemeToSession(session, compiled, {
-        yieldOnNativeAppearanceChange: current.yieldOnNativeAppearanceChange,
-      })
-    );
+    const cdpRes = await injectCompiledLive({
+      theme,
+      compiled,
+      beamMode,
+      safeMode: Boolean(current.safeMode),
+      yieldOnNativeAppearanceChange: current.yieldOnNativeAppearanceChange,
+      rootDir,
+      userDir: resolvedUserDir,
+      adapter,
+    });
     liveTargets = cdpRes.targets;
     if (cdpRes.available && cdpRes.targets.some((t) => t.ok)) {
       injectionStatus = 'injected';
@@ -347,6 +678,483 @@ export async function runThemeMotion({
     dryRun,
     activeTheme: compiled.themeId,
     motionLevel: compiled.stats.motionLevel,
+    opticalMode: compiled.stats.opticalMode,
+    backdropMode: compiled.stats.backdropMode,
+    beamMode,
+    injectionStatus,
+    liveTargets,
+  };
+}
+
+/**
+ * Update optical material mode (`prism` | `solid`), recompile active theme, and hot-reload CDP.
+ */
+export async function runThemeOptical({
+  mode,
+  noInject = false,
+  dryRun = false,
+  userDir,
+  rootDir = DEFAULT_ROOT_DIR,
+  adapter = antigravityAdapter,
+}) {
+  if (!OPTICAL_MODES.includes(/** @type {any} */ (mode))) {
+    throw new Error(`Invalid optical mode "${mode}". Expected one of: ${OPTICAL_MODES.join(', ')}`);
+  }
+  const resolvedUserDir = userDir ? resolve(userDir) : getUserPaths().userDir;
+  const { config: current } = await loadConfig(resolvedUserDir);
+  const activeTheme = current.activeTheme || 'ink';
+  const motionLevel = resolveConfigMotionLevel(current);
+  const backdropMode = resolveConfigBackdropMode(current);
+  const beamMode = resolveConfigBeamMode(current);
+
+  const { theme, compiled } = await compileValidatedTheme({
+    themeId: activeTheme,
+    safeMode: Boolean(current.safeMode),
+    motionLevel,
+    opticalMode: /** @type {'prism' | 'solid'} */ (mode),
+    backdropMode,
+    rootDir,
+    userDir: resolvedUserDir,
+    adapter,
+  });
+
+  if (!dryRun) {
+    await saveConfig(resolvedUserDir, { opticalMode: mode });
+    await syncCustomCss(resolvedUserDir, compiled.mainCss);
+  }
+
+  let injectionStatus = dryRun ? 'dry_run' : noInject ? 'skipped' : 'offline';
+  let liveTargets = [];
+  if (!dryRun && !noInject) {
+    const cdpRes = await injectCompiledLive({
+      theme,
+      compiled,
+      beamMode,
+      safeMode: Boolean(current.safeMode),
+      yieldOnNativeAppearanceChange: current.yieldOnNativeAppearanceChange,
+      rootDir,
+      userDir: resolvedUserDir,
+      adapter,
+    });
+    liveTargets = cdpRes.targets;
+    if (cdpRes.available && cdpRes.targets.some((t) => t.ok)) {
+      injectionStatus = 'injected';
+    }
+  }
+
+  return {
+    ok: true,
+    dryRun,
+    activeTheme: compiled.themeId,
+    opticalMode: compiled.stats.opticalMode,
+    backdropMode: compiled.stats.backdropMode,
+    motionLevel: compiled.stats.motionLevel,
+    beamMode,
+    injectionStatus,
+    liveTargets,
+  };
+}
+
+/**
+ * Update backdrop mode (`off` | `aurora` | `starfield` | `waves`), recompile active theme, and hot-reload CDP.
+ */
+export async function runThemeBackdrop({
+  mode,
+  noInject = false,
+  dryRun = false,
+  userDir,
+  rootDir = DEFAULT_ROOT_DIR,
+  adapter = antigravityAdapter,
+}) {
+  const normalized = BACKDROP_MODES.includes(/** @type {any} */ (mode)) ? mode : null;
+  if (!normalized) {
+    throw new Error(`Invalid backdrop mode "${mode}". Expected one of: ${BACKDROP_MODES.join(', ')}`);
+  }
+  const resolvedUserDir = userDir ? resolve(userDir) : getUserPaths().userDir;
+  const { config: current } = await loadConfig(resolvedUserDir);
+  const activeTheme = current.activeTheme || 'ink';
+  const motionLevel = resolveConfigMotionLevel(current);
+  const opticalMode = resolveConfigOpticalMode(current);
+  const beamMode = resolveConfigBeamMode(current);
+
+  const { theme, compiled } = await compileValidatedTheme({
+    themeId: activeTheme,
+    safeMode: Boolean(current.safeMode),
+    motionLevel,
+    opticalMode,
+    backdropMode: /** @type {'off' | 'aurora' | 'starfield' | 'waves'} */ (normalized),
+    rootDir,
+    userDir: resolvedUserDir,
+    adapter,
+  });
+
+  if (!dryRun) {
+    await saveConfig(resolvedUserDir, { backdropMode: normalized });
+    await syncCustomCss(resolvedUserDir, compiled.mainCss);
+  }
+
+  let injectionStatus = dryRun ? 'dry_run' : noInject ? 'skipped' : 'offline';
+  let liveTargets = [];
+  if (!dryRun && !noInject) {
+    const cdpRes = await injectCompiledLive({
+      theme,
+      compiled,
+      beamMode,
+      safeMode: Boolean(current.safeMode),
+      yieldOnNativeAppearanceChange: current.yieldOnNativeAppearanceChange,
+      rootDir,
+      userDir: resolvedUserDir,
+      adapter,
+    });
+    liveTargets = cdpRes.targets;
+    if (cdpRes.available && cdpRes.targets.some((t) => t.ok)) {
+      injectionStatus = 'injected';
+    }
+  }
+
+  return {
+    ok: true,
+    dryRun,
+    activeTheme: compiled.themeId,
+    backdropMode: compiled.stats.backdropMode,
+    opticalMode: compiled.stats.opticalMode,
+    motionLevel: compiled.stats.motionLevel,
+    beamMode,
+    injectionStatus,
+    liveTargets,
+  };
+}
+
+/**
+ * Update composer border beam mode (`always` | `active` | `off`) in config and live CDP sessions.
+ */
+export async function runThemeBeam({
+  mode,
+  noInject = false,
+  dryRun = false,
+  userDir,
+  rootDir = DEFAULT_ROOT_DIR,
+  adapter = antigravityAdapter,
+}) {
+  if (!BEAM_MODES.includes(/** @type {any} */ (mode))) {
+    throw new Error(`Invalid beam mode "${mode}". Expected one of: ${BEAM_MODES.join(', ')}`);
+  }
+  const nextBeamMode = /** @type {'always' | 'active' | 'off'} */ (mode);
+  const resolvedUserDir = userDir ? resolve(userDir) : getUserPaths().userDir;
+  const { config: current } = await loadConfig(resolvedUserDir);
+  const activeTheme = current.activeTheme || 'ink';
+  const motionLevel = resolveConfigMotionLevel(current);
+  const opticalMode = resolveConfigOpticalMode(current);
+  const backdropMode = resolveConfigBackdropMode(current);
+
+  const { theme, compiled } = await compileValidatedTheme({
+    themeId: activeTheme,
+    safeMode: Boolean(current.safeMode),
+    motionLevel,
+    opticalMode,
+    backdropMode,
+    rootDir,
+    userDir: resolvedUserDir,
+    adapter,
+  });
+
+  if (!dryRun) {
+    await saveConfig(resolvedUserDir, { beamMode: nextBeamMode });
+    await syncCustomCss(resolvedUserDir, compiled.mainCss);
+  }
+
+  let injectionStatus = dryRun ? 'dry_run' : noInject ? 'skipped' : 'offline';
+  let liveTargets = [];
+  if (!dryRun && !noInject) {
+    const cdpRes = await injectCompiledLive({
+      theme,
+      compiled,
+      beamMode: nextBeamMode,
+      safeMode: Boolean(current.safeMode),
+      yieldOnNativeAppearanceChange: current.yieldOnNativeAppearanceChange,
+      rootDir,
+      userDir: resolvedUserDir,
+      adapter,
+    });
+    liveTargets = cdpRes.targets;
+    if (cdpRes.available && cdpRes.targets.some((t) => t.ok)) {
+      injectionStatus = 'injected';
+    }
+  }
+
+  return {
+    ok: true,
+    dryRun,
+    activeTheme: compiled.themeId,
+    beamMode: nextBeamMode,
+    backdropMode: compiled.stats.backdropMode,
+    opticalMode: compiled.stats.opticalMode,
+    motionLevel: compiled.stats.motionLevel,
+    injectionStatus,
+    liveTargets,
+  };
+}
+
+/**
+ * Update wallpaper mode (`off` | `image` | `video` | `custom`), optional local path, opacity, and blur.
+ */
+export async function runThemeWallpaper({
+  mode,
+  pack,
+  filePath,
+  opacity,
+  blur,
+  noInject = false,
+  dryRun = false,
+  userDir,
+  rootDir = DEFAULT_ROOT_DIR,
+  adapter = antigravityAdapter,
+}) {
+  if (mode !== undefined && !WALLPAPER_MODES.includes(/** @type {any} */ (mode))) {
+    throw new Error(`Invalid wallpaper mode "${mode}". Expected one of: ${WALLPAPER_MODES.join(', ')}`);
+  }
+  if (pack !== undefined && !MEDIA_PACK_IDS.includes(/** @type {any} */ (pack))) {
+    throw new Error(`Invalid wallpaper pack "${pack}". Expected one of: ${MEDIA_PACK_IDS.join(', ')}`);
+  }
+  const resolvedUserDir = userDir ? resolve(userDir) : getUserPaths().userDir;
+  const { config: current } = await loadConfig(resolvedUserDir);
+  const curWp = resolveConfigWallpaper(current);
+
+  const nextCustomPath = filePath !== undefined ? resolve(filePath) : curWp.customPath;
+  const nextMode = mode !== undefined ? normalizeWallpaperMode(mode) : curWp.mode;
+  const nextPack = pack !== undefined ? normalizeMediaPack(pack) : curWp.pack;
+  const nextOpacity = opacity !== undefined ? clampWallpaperOpacity(opacity) : curWp.opacity;
+  const nextBlur = blur !== undefined ? clampWallpaperBlur(blur) : curWp.blur;
+  if (nextMode === 'custom' && !nextCustomPath) {
+    throw new Error('Custom wallpaper mode requires a valid file path (--file <path>).');
+  }
+
+  const activeTheme = current.activeTheme || 'ink';
+  const motionLevel = resolveConfigMotionLevel(current);
+  const opticalMode = resolveConfigOpticalMode(current);
+  const backdropMode = resolveConfigBackdropMode(current);
+  const beamMode = resolveConfigBeamMode(current);
+
+  const { theme, compiled } = await compileValidatedTheme({
+    themeId: activeTheme,
+    safeMode: Boolean(current.safeMode),
+    motionLevel,
+    opticalMode,
+    backdropMode,
+    rootDir,
+    userDir: resolvedUserDir,
+    adapter,
+  });
+
+  if (!dryRun) {
+    await saveConfig(resolvedUserDir, {
+      wallpaperMode: nextMode,
+      wallpaperPack: nextPack,
+      wallpaperCustomPath: nextCustomPath,
+      wallpaperOpacity: nextOpacity,
+      wallpaperBlur: nextBlur,
+    });
+    await syncCustomCss(resolvedUserDir, compiled.mainCss);
+  }
+
+  let injectionStatus = dryRun ? 'dry_run' : noInject ? 'skipped' : 'offline';
+  let liveTargets = [];
+  if (!dryRun && !noInject) {
+    const cdpRes = await injectCompiledLive({
+      theme,
+      compiled,
+      beamMode,
+      wallpaper: {
+        mode: nextMode,
+        pack: nextPack,
+        customPath: nextCustomPath,
+        opacity: nextOpacity,
+        blur: nextBlur,
+      },
+      safeMode: Boolean(current.safeMode),
+      yieldOnNativeAppearanceChange: current.yieldOnNativeAppearanceChange,
+      rootDir,
+      userDir: resolvedUserDir,
+      adapter,
+    });
+    liveTargets = cdpRes.targets;
+    if (cdpRes.available && cdpRes.targets.some((t) => t.ok)) {
+      injectionStatus = 'injected';
+    }
+  }
+
+  return {
+    ok: true,
+    dryRun,
+    activeTheme: compiled.themeId,
+    wallpaperMode: nextMode,
+    wallpaperPack: nextPack,
+    wallpaperCustomPath: nextCustomPath,
+    wallpaperOpacity: nextOpacity,
+    wallpaperBlur: nextBlur,
+    injectionStatus,
+    liveTargets,
+  };
+}
+
+/**
+ * Configure or replay the fullscreen Boot Intro animation (`on` | `off` | `replay`).
+ */
+export async function runThemeBoot({
+  action = 'on',
+  pack,
+  volume,
+  noInject = false,
+  dryRun = false,
+  userDir,
+  rootDir = DEFAULT_ROOT_DIR,
+  adapter = antigravityAdapter,
+}) {
+  const act = String(action || 'on').trim().toLowerCase();
+  if (!['on', 'off', 'replay'].includes(act)) {
+    throw new Error(`Invalid boot action "${action}". Expected on, off, or replay.`);
+  }
+  if (pack !== undefined && !MEDIA_PACK_IDS.includes(/** @type {any} */ (pack))) {
+    throw new Error(`Invalid pack "${pack}". Expected one of: ${MEDIA_PACK_IDS.join(', ')}`);
+  }
+
+  const resolvedUserDir = userDir ? resolve(userDir) : getUserPaths().userDir;
+  const { config: current } = await loadConfig(resolvedUserDir);
+  const curWp = resolveConfigWallpaper(current);
+  const nextPack = pack !== undefined ? normalizeMediaPack(pack) : curWp.pack;
+  const nextVolume = volume !== undefined ? clampBootVolume(volume) : clampBootVolume(current.bootVolume ?? 0.8);
+  const nextBootEnabled = act === 'replay' ? (current.bootEnabled ?? true) : act === 'on';
+
+  const activeTheme = current.activeTheme || 'ink';
+  const motionLevel = resolveConfigMotionLevel(current);
+  const opticalMode = resolveConfigOpticalMode(current);
+  const backdropMode = resolveConfigBackdropMode(current);
+  const beamMode = resolveConfigBeamMode(current);
+
+  const { theme, compiled } = await compileValidatedTheme({
+    themeId: activeTheme,
+    safeMode: Boolean(current.safeMode),
+    motionLevel,
+    opticalMode,
+    backdropMode,
+    rootDir,
+    userDir: resolvedUserDir,
+    adapter,
+  });
+
+  if (!dryRun) {
+    const patch = { bootVolume: nextVolume };
+    if (act === 'on' || act === 'off') patch.bootEnabled = nextBootEnabled;
+    if (pack !== undefined) patch.wallpaperPack = nextPack;
+    await saveConfig(resolvedUserDir, patch);
+    await syncCustomCss(resolvedUserDir, compiled.mainCss);
+  }
+
+  let injectionStatus = dryRun ? 'dry_run' : noInject ? 'skipped' : 'offline';
+  let liveTargets = [];
+  let replayedTargets = [];
+  if (!dryRun && !noInject) {
+    const wpNext = { ...curWp, pack: nextPack };
+    const cdpRes = await injectCompiledLive({
+      theme,
+      compiled,
+      beamMode,
+      wallpaper: wpNext,
+      bootEnabled: nextBootEnabled,
+      bootVolume: nextVolume,
+      safeMode: Boolean(current.safeMode),
+      yieldOnNativeAppearanceChange: current.yieldOnNativeAppearanceChange,
+      rootDir,
+      userDir: resolvedUserDir,
+      adapter,
+    });
+    liveTargets = cdpRes.targets;
+    if (cdpRes.available && cdpRes.targets.some((t) => t.ok)) {
+      injectionStatus = 'injected';
+    }
+    if (act === 'replay' && cdpRes.available) {
+      const replayRes = await withLiveSessions(adapter, (session) =>
+        session.evaluate('window.__POLYPRISM_BOOT__ ? { ok: true, played: Boolean(window.__POLYPRISM_BOOT__.replay()), state: window.__POLYPRISM_BOOT__.state } : { ok: false, reason: "no_boot_controller" }')
+      );
+      replayedTargets = replayRes.targets;
+    }
+  }
+
+  return {
+    ok: true,
+    dryRun,
+    action: act,
+    activeTheme: compiled.themeId,
+    wallpaperPack: nextPack,
+    bootEnabled: nextBootEnabled,
+    bootVolume: nextVolume,
+    injectionStatus,
+    replayedTargets,
+    liveTargets,
+  };
+}
+
+/**
+ * Enable or disable New Conversation Home Studio enhancement (`on` / `off`).
+ */
+export async function runThemeHome({
+  enabled,
+  noInject = false,
+  dryRun = false,
+  userDir,
+  rootDir = DEFAULT_ROOT_DIR,
+  adapter = antigravityAdapter,
+}) {
+  const nextEnabled = Boolean(enabled);
+  const resolvedUserDir = userDir ? resolve(userDir) : getUserPaths().userDir;
+  const { config: current } = await loadConfig(resolvedUserDir);
+  const activeTheme = current.activeTheme || 'ink';
+  const motionLevel = resolveConfigMotionLevel(current);
+  const opticalMode = resolveConfigOpticalMode(current);
+  const backdropMode = resolveConfigBackdropMode(current);
+  const beamMode = resolveConfigBeamMode(current);
+
+  const { theme, compiled } = await compileValidatedTheme({
+    themeId: activeTheme,
+    safeMode: Boolean(current.safeMode),
+    motionLevel,
+    opticalMode,
+    backdropMode,
+    rootDir,
+    userDir: resolvedUserDir,
+    adapter,
+  });
+
+  if (!dryRun) {
+    await saveConfig(resolvedUserDir, { homeEnhance: nextEnabled });
+    await syncCustomCss(resolvedUserDir, compiled.mainCss);
+  }
+
+  let injectionStatus = dryRun ? 'dry_run' : noInject ? 'skipped' : 'offline';
+  let liveTargets = [];
+  if (!dryRun && !noInject) {
+    const cdpRes = await injectCompiledLive({
+      theme,
+      compiled,
+      beamMode,
+      homeEnhance: nextEnabled,
+      safeMode: Boolean(current.safeMode),
+      yieldOnNativeAppearanceChange: current.yieldOnNativeAppearanceChange,
+      rootDir,
+      userDir: resolvedUserDir,
+      adapter,
+    });
+    liveTargets = cdpRes.targets;
+    if (cdpRes.available && cdpRes.targets.some((t) => t.ok)) {
+      injectionStatus = 'injected';
+    }
+  }
+
+  return {
+    ok: true,
+    dryRun,
+    activeTheme: compiled.themeId,
+    homeEnhance: nextEnabled,
     injectionStatus,
     liveTargets,
   };
@@ -387,6 +1195,11 @@ export async function runVerify({
   const paths = getUserPaths(resolvedUserDir);
   const { exists: configExists, config } = await loadConfig(resolvedUserDir);
   const motionLevel = resolveConfigMotionLevel(config);
+  const opticalMode = resolveConfigOpticalMode(config);
+  const backdropMode = resolveConfigBackdropMode(config);
+  const beamMode = resolveConfigBeamMode(config);
+  const wallpaper = resolveConfigWallpaper(config);
+  const homeEnhance = config.homeEnhance !== false;
 
   let themeCheck = { ok: false, themeId: config.activeTheme, error: null };
   let compiledForSafeMode = null;
@@ -395,6 +1208,8 @@ export async function runVerify({
       themeId: config.activeTheme,
       safeMode,
       motionLevel,
+      opticalMode,
+      backdropMode,
       rootDir,
       userDir: resolvedUserDir,
       adapter,
@@ -461,6 +1276,16 @@ export async function runVerify({
     configExists,
     activeTheme: config.activeTheme,
     motionLevel,
+    opticalMode,
+    backdropMode,
+    beamMode,
+    wallpaperMode: wallpaper.mode,
+    wallpaperPack: wallpaper.pack,
+    wallpaperOpacity: wallpaper.opacity,
+    wallpaperBlur: wallpaper.blur,
+    bootEnabled: Boolean(config.bootEnabled),
+    bootVolume: clampBootVolume(config.bootVolume ?? 0.8),
+    homeEnhance,
     themeCheck,
     customCssCheck,
     backupCheck,
@@ -537,11 +1362,18 @@ export async function runUpgrade({
   const { exists, config } = await loadConfig(resolvedUserDir);
   const themeId = config.activeTheme || 'ink';
   const motionLevel = resolveConfigMotionLevel(config);
+  const opticalMode = resolveConfigOpticalMode(config);
+  const backdropMode = resolveConfigBackdropMode(config);
+  const beamMode = resolveConfigBeamMode(config);
+  const wallpaper = resolveConfigWallpaper(config);
+  const homeEnhance = config.homeEnhance !== false;
 
-  const { compiled } = await compileValidatedTheme({
+  const { theme, compiled } = await compileValidatedTheme({
     themeId,
     safeMode: Boolean(config.safeMode),
     motionLevel,
+    opticalMode,
+    backdropMode,
     rootDir,
     userDir: resolvedUserDir,
     adapter,
@@ -555,6 +1387,9 @@ export async function runUpgrade({
       activeTheme: compiled.themeId,
       safeMode: Boolean(config.safeMode),
       motionLevel,
+      opticalMode,
+      backdropMode,
+      beamMode,
       snapshotId: null,
       injectionStatus: 'dry_run',
       liveTargets: [],
@@ -568,11 +1403,16 @@ export async function runUpgrade({
   let injectionStatus = noInject ? 'skipped' : 'offline';
   let liveTargets = [];
   if (!noInject) {
-    const cdpRes = await withLiveSessions(adapter, (session) =>
-      injectThemeToSession(session, compiled, {
-        yieldOnNativeAppearanceChange: config.yieldOnNativeAppearanceChange,
-      })
-    );
+    const cdpRes = await injectCompiledLive({
+      theme,
+      compiled,
+      beamMode,
+      safeMode: Boolean(config.safeMode),
+      yieldOnNativeAppearanceChange: config.yieldOnNativeAppearanceChange,
+      rootDir,
+      userDir: resolvedUserDir,
+      adapter,
+    });
     liveTargets = cdpRes.targets;
     if (cdpRes.available && cdpRes.targets.some((t) => t.ok)) {
       injectionStatus = 'injected';
@@ -639,19 +1479,30 @@ export async function runRollback({
   let injectionStatus = noInject ? 'skipped' : 'offline';
   let liveTargets = [];
   if (!noInject) {
-    const { compiled } = await compileValidatedTheme({
+    const motionLevel = resolveConfigMotionLevel(restored.config);
+    const opticalMode = resolveConfigOpticalMode(restored.config);
+    const backdropMode = resolveConfigBackdropMode(restored.config);
+    const beamMode = resolveConfigBeamMode(restored.config);
+    const { theme, compiled } = await compileValidatedTheme({
       themeId: restored.config.activeTheme,
       safeMode: Boolean(restored.config.safeMode),
-      motionLevel: resolveConfigMotionLevel(restored.config),
+      motionLevel,
+      opticalMode,
+      backdropMode,
       rootDir,
       userDir: resolvedUserDir,
       adapter,
     });
-    const cdpRes = await withLiveSessions(adapter, (session) =>
-      injectThemeToSession(session, compiled, {
-        yieldOnNativeAppearanceChange: restored.config.yieldOnNativeAppearanceChange,
-      })
-    );
+    const cdpRes = await injectCompiledLive({
+      theme,
+      compiled,
+      beamMode,
+      safeMode: Boolean(restored.config.safeMode),
+      yieldOnNativeAppearanceChange: restored.config.yieldOnNativeAppearanceChange,
+      rootDir,
+      userDir: resolvedUserDir,
+      adapter,
+    });
     liveTargets = cdpRes.targets;
     if (cdpRes.available && cdpRes.targets.some((t) => t.ok)) {
       injectionStatus = 'injected';
@@ -671,8 +1522,9 @@ export async function runRollback({
 }
 
 /**
- * Uninstall Polyprism cleanly: remove live CDP styles, strip custom.css marker block,
- * restore backed-up host launchers byte-for-byte, and optionally purge `user/` state.
+ * Uninstall Polyprism cleanly: stop daemon if running, remove live CDP styles,
+ * strip custom.css marker block, restore backed-up host launchers byte-for-byte,
+ * and optionally purge `user/` state.
  */
 export async function runUninstall({
   purgeUser = false,
@@ -683,6 +1535,13 @@ export async function runUninstall({
 } = {}) {
   const resolvedUserDir = userDir ? resolve(userDir) : getUserPaths().userDir;
   const paths = getUserPaths(resolvedUserDir);
+
+  let daemonStop = null;
+  let mediaStop = null;
+  if (!dryRun) {
+    daemonStop = await stopDaemon(resolvedUserDir);
+    mediaStop = await stopMediaServer(resolvedUserDir);
+  }
 
   let liveTargets = [];
   if (!dryRun && !noInject) {
@@ -705,6 +1564,7 @@ export async function runUninstall({
     ok: true,
     dryRun,
     purgeUser,
+    daemonStop,
     liveTargets,
     cssResult,
     launcherRestore,

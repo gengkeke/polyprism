@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { auditThemeContrast, contrastRatio, parseColor, validateTheme } from '../core/schema.mjs';
 
 const ROOT_DIR = join(dirname(fileURLToPath(import.meta.url)), '..');
-const BUILTIN_IDS = ['ink', 'ember', 'frost', 'sand'];
+const BUILTIN_IDS = ['ink', 'youlin', 'caomo', 'frost'];
 
 test('all built-in themes pass schema validation and WCAG 2.1 AA contrast', async () => {
   for (const id of BUILTIN_IDS) {
@@ -47,6 +47,15 @@ test('auditThemeContrast detects low-contrast color pairs', async () => {
   assert.ok(primaryCheck);
   assert.equal(primaryCheck.pass, false);
   assert.ok(primaryCheck.ratio < 4.5);
+
+  // Also ensure unreadable text.primary / surface.overlay is caught (frost regression guard)
+  const badOverlay = JSON.parse(raw);
+  badOverlay.palette.surface.overlay = '#E2E8F0';
+  const overlayAudit = auditThemeContrast(badOverlay);
+  assert.equal(overlayAudit.ok, false);
+  const overlayCheck = overlayAudit.checks.find((c) => c.pair === 'text.primary / surface.overlay');
+  assert.ok(overlayCheck);
+  assert.equal(overlayCheck.pass, false);
 });
 
 test('parseColor and contrastRatio support hex and rgba values', () => {

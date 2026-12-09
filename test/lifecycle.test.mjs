@@ -6,7 +6,12 @@ import test from 'node:test';
 import {
   runInstall,
   runRollback,
+  runThemeBackdrop,
+  runThemeBeam,
+  runThemeBoot,
+  runThemeHome,
   runThemeUse,
+  runThemeWallpaper,
   runUninstall,
   runUpgrade,
   runVerify,
@@ -32,33 +37,54 @@ test('lifecycle end-to-end: install -> theme use -> verify -> upgrade -> rollbac
     assert.equal(installed.themeId, 'ink');
     assert.equal(installed.wcagPass, true);
 
-    // 2. Switch theme to ember
+    // 2. Switch theme to youlin and update backdrop/vial
     const switched = await runThemeUse({
-      themeId: 'ember',
+      themeId: 'youlin',
       noInject: true,
       userDir,
     });
-    assert.equal(switched.activeTheme, 'ember');
+    assert.equal(switched.activeTheme, 'youlin');
+
+    const backdropRes = await runThemeBackdrop({ mode: 'waves', noInject: true, userDir });
+    assert.equal(backdropRes.backdropMode, 'waves');
+    const beamRes = await runThemeBeam({ mode: 'active', noInject: true, userDir });
+    assert.equal(beamRes.beamMode, 'active');
+    const wpRes = await runThemeWallpaper({ mode: 'image', pack: 'gemini', opacity: 0.65, blur: 4, noInject: true, userDir });
+    assert.equal(wpRes.wallpaperMode, 'image');
+    assert.equal(wpRes.wallpaperPack, 'gemini');
+    assert.equal(wpRes.wallpaperOpacity, 0.65);
+    assert.equal(wpRes.wallpaperBlur, 4);
+    const bootRes = await runThemeBoot({ action: 'on', pack: 'gemini', volume: 0.6, noInject: true, userDir });
+    assert.equal(bootRes.bootEnabled, true);
+    assert.equal(bootRes.bootVolume, 0.6);
+    const homeRes = await runThemeHome({ enabled: false, noInject: true, userDir });
+    assert.equal(homeRes.homeEnhance, false);
 
     // 3. Offline verify passes
     const verified = await runVerify({ live: false, userDir });
     assert.equal(verified.ok, true);
-    assert.equal(verified.activeTheme, 'ember');
+    assert.equal(verified.activeTheme, 'youlin');
+    assert.equal(verified.backdropMode, 'waves');
+    assert.equal(verified.beamMode, 'active');
+    assert.equal(verified.wallpaperMode, 'image');
+    assert.equal(verified.wallpaperPack, 'gemini');
+    assert.equal(verified.bootEnabled, true);
+    assert.equal(verified.homeEnhance, false);
     assert.equal(verified.customCssCheck.ok, true);
 
-    // 4. Upgrade creates a snapshot of ember
+    // 4. Upgrade creates a snapshot of youlin
     const upgraded = await runUpgrade({ noInject: true, userDir });
     assert.equal(upgraded.ok, true);
     assert.ok(upgraded.snapshotId);
 
-    // 5. Switch to frost, then roll back to snapshot (ember)
-    await runThemeUse({ themeId: 'frost', noInject: true, userDir });
+    // 5. Switch to caomo, then roll back to snapshot (youlin)
+    await runThemeUse({ themeId: 'caomo', noInject: true, userDir });
     const rolledBack = await runRollback({
       snapshotId: upgraded.snapshotId,
       noInject: true,
       userDir,
     });
-    assert.equal(rolledBack.activeTheme, 'ember');
+    assert.equal(rolledBack.activeTheme, 'youlin');
 
     // 6. Uninstall without purge preserves user CSS rule while stripping Polyprism marker block
     await runUninstall({ purgeUser: false, noInject: true, userDir });

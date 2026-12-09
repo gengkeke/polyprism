@@ -21,15 +21,24 @@ test('loadConfig and saveConfig persist defaults and timestamps', async () => {
     const initial = await loadConfig(dir);
     assert.equal(initial.exists, false);
     assert.equal(initial.config.activeTheme, DEFAULT_CONFIG.activeTheme);
+    assert.equal(initial.config.backdropMode, 'gemini');
+    assert.equal(initial.config.beamMode, 'always');
+    assert.equal(initial.config.wallpaperMode, 'off');
+    assert.equal(initial.config.wallpaperPack, 'builtin');
+    assert.equal(initial.config.wallpaperOpacity, 0.72);
+    assert.equal(initial.config.wallpaperBlur, 0);
+    assert.equal(initial.config.bootEnabled, false);
+    assert.equal(initial.config.bootVolume, 0.8);
+    assert.equal(initial.config.homeEnhance, true);
 
-    const saved = await saveConfig(dir, { activeTheme: 'ember' });
-    assert.equal(saved.config.activeTheme, 'ember');
+    const saved = await saveConfig(dir, { activeTheme: 'youlin' });
+    assert.equal(saved.config.activeTheme, 'youlin');
     assert.ok(saved.config.installedAt);
     assert.ok(saved.config.updatedAt);
 
     const reloaded = await loadConfig(dir);
     assert.equal(reloaded.exists, true);
-    assert.equal(reloaded.config.activeTheme, 'ember');
+    assert.equal(reloaded.config.activeTheme, 'youlin');
     assert.equal(reloaded.config.installedAt, saved.config.installedAt);
   } finally {
     await rm(dir, { recursive: true, force: true });

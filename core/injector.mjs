@@ -16,7 +16,13 @@
  *   shadowCss: string,
  *   appearance: 'dark' | 'light',
  *   yieldOnNativeAppearanceChange?: boolean,
- *   safeMode?: boolean
+ *   safeMode?: boolean,
+ *   inAppUiScript?: string,
+ *   backdropScript?: string,
+ *   beamScript?: string,
+ *   wallpaperScript?: string,
+ *   homeScript?: string,
+ *   bootScript?: string
  * }} options
  * @returns {string}
  */
@@ -29,6 +35,12 @@ export function buildAntiFoucBootstrapScript({
   appearance,
   yieldOnNativeAppearanceChange = true,
   safeMode = false,
+  inAppUiScript = '',
+  backdropScript = '',
+  beamScript = '',
+  wallpaperScript = '',
+  homeScript = '',
+  bootScript = '',
 }) {
   const payload = JSON.stringify({
     styleId,
@@ -40,6 +52,12 @@ export function buildAntiFoucBootstrapScript({
     yieldOnNativeAppearanceChange,
     safeMode,
   });
+  const encodedUiScript = JSON.stringify(inAppUiScript || '');
+  const encodedBackdropScript = JSON.stringify(backdropScript || '');
+  const encodedBeamScript = JSON.stringify(beamScript || '');
+  const encodedWallpaperScript = JSON.stringify(wallpaperScript || '');
+  const encodedHomeScript = JSON.stringify(homeScript || '');
+  const encodedBootScript = JSON.stringify(bootScript || '');
 
   return `(() => {
   const cfg = ${payload};
@@ -218,8 +236,46 @@ export function buildAntiFoucBootstrapScript({
     return removedCount;
   };
 
+  // Proactively remove any legacy context vial nodes from earlier builds
+  const purgeLegacyVial = () => {
+    try {
+      if (window.__POLYPRISM_VIAL_OBSERVER__) {
+        try { window.__POLYPRISM_VIAL_OBSERVER__.disconnect(); } catch {}
+        window.__POLYPRISM_VIAL_OBSERVER__ = null;
+      }
+      if (typeof window.__POLYPRISM_VIAL_CLEANUP__ === 'function') {
+        try { window.__POLYPRISM_VIAL_CLEANUP__(); } catch {}
+      }
+      for (const n of Array.from(document.querySelectorAll('[data-polyprism-vial], #polyprism-vial-styles'))) {
+        n.remove();
+      }
+    } catch {}
+  };
+  purgeLegacyVial();
+
   window.__POLYPRISM_REMOVE__ = () => {
-    const removedCount = removeInjectedStyles({ markYielded: false });
+    let removedCount = removeInjectedStyles({ markYielded: false });
+    purgeLegacyVial();
+    if (typeof window.__POLYPRISM_BOOT_CLEANUP__ === 'function') {
+      try { window.__POLYPRISM_BOOT_CLEANUP__(); } catch {}
+    }
+    if (typeof window.__POLYPRISM_HOME_CLEANUP__ === 'function') {
+      try { window.__POLYPRISM_HOME_CLEANUP__(); } catch {}
+    }
+    if (typeof window.__POLYPRISM_WALLPAPER_CLEANUP__ === 'function') {
+      try { window.__POLYPRISM_WALLPAPER_CLEANUP__(); } catch {}
+    }
+    if (typeof window.__POLYPRISM_BACKDROP_CLEANUP__ === 'function') {
+      try { window.__POLYPRISM_BACKDROP_CLEANUP__(); } catch {}
+    }
+    if (typeof window.__POLYPRISM_BEAM_CLEANUP__ === 'function') {
+      try { window.__POLYPRISM_BEAM_CLEANUP__(); } catch {}
+    }
+    if (typeof window.__POLYPRISM_UI_CLEANUP__ === 'function') {
+      try {
+        removedCount += Number(window.__POLYPRISM_UI_CLEANUP__() || 0);
+      } catch {}
+    }
     if (window.__POLYPRISM_APPEARANCE_OBSERVER__) {
       try { window.__POLYPRISM_APPEARANCE_OBSERVER__.disconnect(); } catch {}
       window.__POLYPRISM_APPEARANCE_OBSERVER__ = null;
@@ -270,6 +326,30 @@ export function buildAntiFoucBootstrapScript({
     window.__POLYPRISM_APPEARANCE_OBSERVER__ = obs;
   }
 
+  // 5. Optional runtime modules (wallpaper, backdrop canvas, composer beam, home studio, boot intro, and Settings Appearance card)
+  const wallpaperCode = ${encodedWallpaperScript};
+  const backdropCode = ${encodedBackdropScript};
+  const beamCode = ${encodedBeamScript};
+  const homeCode = ${encodedHomeScript};
+  const bootCode = ${encodedBootScript};
+  const uiScript = ${encodedUiScript};
+  if (wallpaperCode || backdropCode || beamCode || homeCode || bootCode || uiScript) {
+    const runExtras = () => {
+      purgeLegacyVial();
+      for (const code of [wallpaperCode, backdropCode, beamCode, homeCode, bootCode, uiScript]) {
+        if (!code) continue;
+        try {
+          (0, eval)(code);
+        } catch {}
+      }
+    };
+    if (document.body) {
+      runExtras();
+    } else if (document.addEventListener) {
+      document.addEventListener('DOMContentLoaded', runExtras, { once: true });
+    }
+  }
+
   return {
     ok: true,
     themeId: cfg.themeId,
@@ -286,7 +366,7 @@ export function buildAntiFoucBootstrapScript({
  * Inject compiled theme into a live CDP page session with anti-FOUC persistence on reload.
  * @param {import('./cdp.mjs').CdpSession} session
  * @param {import('./types.mjs').CompileResult} compiled
- * @param {{ styleId?: string, yieldOnNativeAppearanceChange?: boolean }} [options]
+ * @param {{ styleId?: string, yieldOnNativeAppearanceChange?: boolean, inAppUiScript?: string, backdropScript?: string, beamScript?: string, wallpaperScript?: string, homeScript?: string, bootScript?: string }} [options]
  * @returns {Promise<{ ok: boolean, scriptIdentifier: string | null, evaluation: any }>}
  */
 export async function injectThemeToSession(session, compiled, options = {}) {
@@ -299,6 +379,12 @@ export async function injectThemeToSession(session, compiled, options = {}) {
     appearance: compiled.appearance,
     yieldOnNativeAppearanceChange: options.yieldOnNativeAppearanceChange ?? true,
     safeMode: compiled.stats.safeMode,
+    inAppUiScript: options.inAppUiScript ?? '',
+    backdropScript: options.backdropScript ?? '',
+    beamScript: options.beamScript ?? '',
+    wallpaperScript: options.wallpaperScript ?? '',
+    homeScript: options.homeScript ?? '',
+    bootScript: options.bootScript ?? '',
   });
 
   await session.send('Page.enable');
@@ -338,6 +424,7 @@ export async function verifySession(session, { styleId = 'polyprism-theme' } = {
     const computed = root ? getComputedStyle(root) : null;
     const st = window.__POLYPRISM_STATE__ || {};
     const siblingStyleIds = Array.from(document.querySelectorAll('style[id], link[id]'))
+      .filter((n) => n.getAttribute('data-polyprism-ui') !== 'true')
       .map((n) => n.id)
       .filter((sid) => sid && sid !== id);
 
@@ -393,7 +480,7 @@ export async function removeFromSession(session, { styleId = 'polyprism-theme', 
         delete document.documentElement.dataset.polyprismYielded;
       }
     }
-    const remainingCount = document.querySelectorAll('style[data-polyprism-id], #' + CSS.escape(id)).length;
+    const remainingCount = document.querySelectorAll('[data-polyprism-ui="true"], style[data-polyprism-id], #' + CSS.escape(id)).length;
     return {
       ok: remainingCount === 0,
       removedCount,

@@ -9,11 +9,11 @@
  */
 export function renderStudioHtml() {
   return `<!doctype html>
-<html lang="en">
+<html lang="zh-CN">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Polyprism Studio</title>
+  <title>多棱镜外观设置</title>
   <style>
     :root {
       --bg: #0b0f17;
@@ -148,46 +148,67 @@ export function renderStudioHtml() {
 <body>
   <header>
     <div>
-      <h1>Polyprism Theme Studio</h1>
-      <div class="subtitle">One prism, every harness &mdash; Localhost Sidecar Control Plane</div>
+      <h1>多棱镜外观设置</h1>
+      <div class="subtitle">跨宿主原生光学外观与动效控制面板</div>
     </div>
     <div id="statusBadges" class="controls">
-      <span class="badge">Loading...</span>
+      <span class="badge">加载中...</span>
     </div>
   </header>
 
   <main>
     <section>
-      <h2>Runtime Controls</h2>
+      <h2>外观控制</h2>
       <div class="controls">
-        <label>Motion:
-          <select id="motionSelect">
-            <option value="off">off</option>
-            <option value="subtle">subtle</option>
-            <option value="expressive">expressive</option>
+        <label>背景动效:
+          <select id="backdropSelect">
+            <option value="gemini">双子座</option>
+            <option value="aurora">极光</option>
+            <option value="starfield">星轨</option>
+            <option value="waves">光波</option>
+            <option value="off">关闭</option>
           </select>
         </label>
-        <label><input type="checkbox" id="safeModeToggle" /> Safe Mode</label>
-        <button id="verifyBtn">Run Verify</button>
-        <button id="rollbackBtn">Rollback Latest Snapshot</button>
+        <label>壁纸素材:
+          <select id="packSelect">
+            <option value="builtin">内置星空 / 雨林</option>
+            <option value="gemini">双子少女</option>
+            <option value="deepseek">深海弓手</option>
+            <option value="claude">月下持剑</option>
+            <option value="codex">星空塔罗</option>
+          </select>
+        </label>
+        <label>背景壁纸:
+          <select id="wallpaperSelect">
+            <option value="off">关闭</option>
+            <option value="image">静图</option>
+            <option value="video">动态视频</option>
+            <option value="custom">本地文件</option>
+          </select>
+        </label>
+        <label><input type="checkbox" id="bootToggle" /> 开屏动画</label>
+        <button id="replayBootBtn">重播</button>
+        <label><input type="checkbox" id="safeModeToggle" /> 安全模式</label>
+        <button id="verifyBtn">状态检测</button>
+        <button id="rollbackBtn">回滚快照</button>
       </div>
       <div id="actionLog" class="log"></div>
     </section>
 
     <section>
-      <h2>Themes</h2>
+      <h2>主题配色</h2>
       <div id="themeGrid" class="grid"></div>
     </section>
 
     <section>
-      <h2>Import VS Code Theme (JSON / JSONC)</h2>
+      <h2>导入 VS Code 主题 (JSON / JSONC)</h2>
       <div class="controls" style="margin-bottom:10px;">
-        <input type="text" id="importId" placeholder="Optional theme id (e.g. nord)" />
+        <input type="text" id="importId" placeholder="可选主题 ID（如 nord）" />
         <input type="file" id="importFile" accept=".json,.jsonc" />
-        <label><input type="checkbox" id="autoFixCheck" checked /> WCAG AA Auto-Fix</label>
-        <button id="importBtn" class="primary">Import &amp; Save</button>
+        <label><input type="checkbox" id="autoFixCheck" checked /> 自动修复对比度</label>
+        <button id="importBtn" class="primary">导入并保存</button>
       </div>
-      <textarea id="importJson" placeholder="Paste VS Code theme JSON/JSONC here..."></textarea>
+      <textarea id="importJson" placeholder="在此粘贴 VS Code 主题 JSON/JSONC 内容..."></textarea>
       <div id="importLog" class="log"></div>
     </section>
   </main>
@@ -214,14 +235,19 @@ export function renderStudioHtml() {
         api('/api/themes'),
       ]);
 
-      $('motionSelect').value = state.config.motionLevel || 'subtle';
+      $('backdropSelect').value = state.config.backdropMode || 'gemini';
+      $('packSelect').value = state.config.wallpaperPack || 'builtin';
+      $('wallpaperSelect').value = state.config.wallpaperMode || 'off';
+      $('bootToggle').checked = Boolean(state.config.bootEnabled);
       $('safeModeToggle').checked = Boolean(state.config.safeMode);
 
       $('statusBadges').innerHTML = [
-        '<span class="badge ok">Active: ' + state.config.activeTheme + '</span>',
-        '<span class="badge">Motion: ' + (state.config.motionLevel || 'subtle') + '</span>',
-        '<span class="badge">Watcher: ' + (health.watcherActive ? 'on' : 'off') + '</span>',
-        '<span class="badge">Snapshots: ' + state.snapshots.length + '</span>',
+        '<span class="badge ok">当前主题: ' + state.config.activeTheme + '</span>',
+        '<span class="badge">背景动效: ' + (state.config.backdropMode || 'gemini') + '</span>',
+        '<span class="badge">壁纸素材: ' + (state.config.wallpaperPack || 'builtin') + '</span>',
+        '<span class="badge">背景壁纸: ' + (state.config.wallpaperMode || 'off') + '</span>',
+        '<span class="badge">开屏动画: ' + (state.config.bootEnabled ? '开启' : '关闭') + '</span>',
+        '<span class="badge">快照: ' + state.snapshots.length + '</span>',
       ].join('');
 
       const grid = $('themeGrid');
@@ -235,7 +261,7 @@ export function renderStudioHtml() {
         card.innerHTML =
           '<div style="display:flex;justify-content:space-between;align-items:center;">' +
             '<strong>' + t.name + '</strong>' +
-            '<span class="badge">' + t.appearance + '</span>' +
+            '<span class="badge">' + (t.appearance === 'dark' ? '深色' : '浅色') + '</span>' +
           '</div>' +
           '<div class="swatches">' +
             '<span class="swatch" style="background:' + p.surface.base + '"></span>' +
@@ -243,18 +269,18 @@ export function renderStudioHtml() {
             '<span class="swatch" style="background:' + p.text.primary + '"></span>' +
             '<span class="swatch" style="background:' + p.accent.primary + '"></span>' +
           '</div>' +
-          '<div class="subtitle">' + t.id + ' (' + item.source + ') &middot; WCAG ' + (item.wcag.ok ? 'AA PASS' : 'WARN') + '</div>';
+          '<div class="subtitle">' + t.id + ' &middot; WCAG ' + (item.wcag.ok ? 'AA 通过' : '警告') + '</div>';
 
         const btn = document.createElement('button');
         btn.className = active ? 'primary' : '';
-        btn.textContent = active ? 'Re-Apply' : 'Use Theme';
+        btn.textContent = active ? '重新应用' : '启用主题';
         btn.onclick = async () => {
           try {
             const r = await api('/api/theme/use', { themeId: t.id, safeMode: $('safeModeToggle').checked });
             $('actionLog').textContent = JSON.stringify(r, null, 2);
             await refresh();
           } catch (e) {
-            $('actionLog').textContent = 'Error: ' + e.message;
+            $('actionLog').textContent = '错误: ' + e.message;
           }
         };
         card.appendChild(btn);
@@ -262,13 +288,52 @@ export function renderStudioHtml() {
       }
     }
 
-    $('motionSelect').onchange = async () => {
+    $('backdropSelect').onchange = async () => {
       try {
-        const r = await api('/api/theme/motion', { level: $('motionSelect').value });
+        const r = await api('/api/theme/backdrop', { mode: $('backdropSelect').value });
+        $('actionLog').textContent = JSON.stringify(r, null, 2);
+        await refresh();
+      } catch (e) {
+        $('actionLog').textContent = '错误: ' + e.message;
+      }
+    };
+
+    $('packSelect').onchange = async () => {
+      try {
+        const r = await api('/api/theme/wallpaper', { pack: $('packSelect').value, mode: $('wallpaperSelect').value });
         $('actionLog').textContent = JSON.stringify(r, null, 2);
         await refresh();
       } catch (e) {
         $('actionLog').textContent = 'Error: ' + e.message;
+      }
+    };
+
+    $('wallpaperSelect').onchange = async () => {
+      try {
+        const r = await api('/api/theme/wallpaper', { mode: $('wallpaperSelect').value, pack: $('packSelect').value });
+        $('actionLog').textContent = JSON.stringify(r, null, 2);
+        await refresh();
+      } catch (e) {
+        $('actionLog').textContent = 'Error: ' + e.message;
+      }
+    };
+
+    $('bootToggle').onchange = async () => {
+      try {
+        const r = await api('/api/theme/boot', { enabled: $('bootToggle').checked, pack: $('packSelect').value });
+        $('actionLog').textContent = JSON.stringify(r, null, 2);
+        await refresh();
+      } catch (e) {
+        $('actionLog').textContent = 'Error: ' + e.message;
+      }
+    };
+
+    $('replayBootBtn').onclick = async () => {
+      try {
+        const r = await api('/api/theme/boot', { replay: true, pack: $('packSelect').value });
+        $('actionLog').textContent = JSON.stringify(r, null, 2);
+      } catch (e) {
+        $('actionLog').textContent = '错误: ' + e.message;
       }
     };
 

@@ -10,11 +10,19 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   runRollback,
+  runThemeBackdrop,
+  runThemeBeam,
+  runThemeBoot,
+  runThemeHome,
   runThemeMotion,
+  runThemeOptical,
   runThemeUse,
+  runThemeWallpaper,
   runVerify,
 } from '../../cli/lifecycle.mjs';
 import { importVsCodeTheme } from '../../core/import-vscode.mjs';
+import { listMediaPacks } from '../../core/media-packs.mjs';
+import { createMediaRequestHandler } from '../../core/media-server.mjs';
 import { auditThemeContrast, validateTheme } from '../../core/schema.mjs';
 import { getUserPaths, listSnapshots, loadConfig } from '../../core/state.mjs';
 import { loadAllThemes } from '../../core/themes.mjs';
@@ -92,6 +100,10 @@ export async function createStudioServer({
 
   const resolvedRootDir = resolve(rootDir);
   const resolvedUserDir = userDir ? resolve(userDir) : getUserPaths().userDir;
+  const handleMedia = createMediaRequestHandler({
+    userDir: resolvedUserDir,
+    rootDir: resolvedRootDir,
+  });
   let watcher = null;
 
   if (watch) {
@@ -119,6 +131,10 @@ export async function createStudioServer({
     const method = req.method || 'GET';
 
     try {
+      if (await handleMedia(req, res)) {
+        return;
+      }
+
       if (method === 'GET' && urlPath === '/') {
         const html = renderStudioHtml();
         res.writeHead(200, {
@@ -197,6 +213,97 @@ export async function createStudioServer({
         const body = await readJsonBody(req);
         const result = await runThemeMotion({
           level: body.level,
+          noInject,
+          userDir: resolvedUserDir,
+          rootDir: resolvedRootDir,
+          adapter,
+        });
+        sendJson(res, 200, result);
+        return;
+      }
+
+      if (method === 'POST' && urlPath === '/api/theme/optical') {
+        const body = await readJsonBody(req);
+        const result = await runThemeOptical({
+          mode: body.mode,
+          noInject,
+          userDir: resolvedUserDir,
+          rootDir: resolvedRootDir,
+          adapter,
+        });
+        sendJson(res, 200, result);
+        return;
+      }
+
+      if (method === 'POST' && urlPath === '/api/theme/backdrop') {
+        const body = await readJsonBody(req);
+        const result = await runThemeBackdrop({
+          mode: body.mode,
+          noInject,
+          userDir: resolvedUserDir,
+          rootDir: resolvedRootDir,
+          adapter,
+        });
+        sendJson(res, 200, result);
+        return;
+      }
+
+      if (method === 'POST' && urlPath === '/api/theme/beam') {
+        const body = await readJsonBody(req);
+        const result = await runThemeBeam({
+          mode: body.mode,
+          noInject,
+          userDir: resolvedUserDir,
+          rootDir: resolvedRootDir,
+          adapter,
+        });
+        sendJson(res, 200, result);
+        return;
+      }
+
+      if (method === 'GET' && urlPath === '/api/media/packs') {
+        const packs = await listMediaPacks({ userDir: resolvedUserDir, rootDir: resolvedRootDir });
+        sendJson(res, 200, { packs });
+        return;
+      }
+
+      if (method === 'POST' && urlPath === '/api/theme/wallpaper') {
+        const body = await readJsonBody(req);
+        const result = await runThemeWallpaper({
+          mode: body.mode,
+          pack: body.pack,
+          filePath: body.filePath,
+          opacity: body.opacity,
+          blur: body.blur,
+          noInject,
+          userDir: resolvedUserDir,
+          rootDir: resolvedRootDir,
+          adapter,
+        });
+        sendJson(res, 200, result);
+        return;
+      }
+
+      if (method === 'POST' && urlPath === '/api/theme/boot') {
+        const body = await readJsonBody(req);
+        const action = body.replay ? 'replay' : body.enabled === false ? 'off' : 'on';
+        const result = await runThemeBoot({
+          action,
+          pack: body.pack,
+          volume: body.volume,
+          noInject,
+          userDir: resolvedUserDir,
+          rootDir: resolvedRootDir,
+          adapter,
+        });
+        sendJson(res, 200, result);
+        return;
+      }
+
+      if (method === 'POST' && urlPath === '/api/theme/home') {
+        const body = await readJsonBody(req);
+        const result = await runThemeHome({
+          enabled: body.enabled,
           noInject,
           userDir: resolvedUserDir,
           rootDir: resolvedRootDir,

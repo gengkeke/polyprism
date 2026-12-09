@@ -1,4 +1,4 @@
-/* Polyprism Antigravity Host Patches (Phase 1 low-conflict baseline) */
+/* Polyprism Antigravity Host Patches (complements core/optical.mjs) */
 
 html,
 body {
@@ -15,7 +15,7 @@ samp {
   font-family: var(--font-mono, var(--polyprism-typography-mono));
 }
 
-pre:not([data-ag-plugin-ui] pre) {
+pre:not([data-ag-plugin-ui] pre):not([data-polyprism-ui] pre) {
   background-color: var(--editor-code-block-background, var(--polyprism-palette-code-background));
   color: var(--code-foreground, var(--polyprism-palette-code-text));
   border-radius: var(--radius-md, var(--polyprism-geometry-radius-md));
@@ -39,4 +39,3 @@ pre:not([data-ag-plugin-ui] pre) {
 ::-webkit-scrollbar-thumb:hover {
   background: color-mix(in srgb, var(--polyprism-palette-text-muted) 58%, transparent);
 }
-

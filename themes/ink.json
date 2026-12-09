@@ -1,40 +1,77 @@
 {
   "id": "ink",
-  "name": "Ink",
-  "description": "Deep obsidian-blue ink surface with crisp silver typography and cool prism cyan accents.",
+  "name": "Ink 双子玄紫",
+  "description": "Antigravity Gemini Violet abyssal obsidian prism surface with multi-point amethyst-indigo caustic aura and glowing violet-cyan chromatic glass rims.",
   "appearance": "dark",
   "palette": {
     "surface": {
-      "base": "#0B0F17",
-      "panel": "#111827",
-      "elevated": "#182235",
-      "overlay": "#1E293B"
+      "base": "#070711",
+      "panel": "#0D0C1D",
+      "elevated": "#15142C",
+      "overlay": "#1F1D3D"
     },
     "text": {
-      "primary": "#F1F5F9",
-      "secondary": "#B6C2D4",
-      "muted": "#8294B0"
+      "primary": "#F5F3FF",
+      "secondary": "#C6C0E4",
+      "muted": "#8E87B5"
     },
     "accent": {
-      "primary": "#38BDF8",
-      "hover": "#7DD3FC",
-      "foreground": "#07131F"
+      "primary": "#9D7BFF",
+      "hover": "#B99EFF",
+      "foreground": "#0D0722"
     },
     "border": {
-      "subtle": "#1E293B",
-      "default": "#2A3950",
-      "strong": "#3E5271"
+      "subtle": "#1F1C3A",
+      "default": "#302B57",
+      "strong": "#51488C"
     },
     "status": {
-      "info": "#38BDF8",
+      "info": "#60A5FA",
       "success": "#34D399",
       "warning": "#FBBF24",
-      "danger": "#F87171"
+      "danger": "#FB7185"
     },
     "code": {
-      "background": "#080C12",
-      "text": "#E2E8F0"
+      "background": "#0B0A18",
+      "text": "#EBE7FF"
     }
+  },
+  "optical": {
+    "glassBg": "rgba(13, 12, 29, 0.64)",
+    "glassBgStrong": "rgba(18, 17, 38, 0.80)",
+    "sheetBg": "rgba(9, 8, 20, 0.54)",
+    "glassBlur": "24px",
+    "glassSaturate": "190%",
+    "specularEdge": "rgba(233, 224, 255, 0.14)",
+    "specularEdgeStrong": "rgba(221, 214, 254, 0.26)",
+    "grainOpacity": "0.032",
+    "ambientGlow": "radial-gradient(980px circle at 16% -12%, rgba(157, 123, 255, 0.22), transparent 55%), radial-gradient(820px circle at 88% -6%, rgba(96, 165, 250, 0.16), transparent 52%), radial-gradient(660px circle at 54% 108%, rgba(244, 114, 182, 0.12), transparent 55%)",
+    "prismRim": "linear-gradient(135deg, rgba(196, 181, 253, 0.34) 0%, rgba(157, 123, 255, 0.26) 36%, rgba(255, 255, 255, 0.06) 68%, rgba(96, 165, 250, 0.24) 100%)",
+    "prismRimFocus": "linear-gradient(125deg, rgba(96, 165, 250, 0.88) 0%, rgba(157, 123, 255, 0.90) 40%, rgba(244, 114, 182, 0.82) 72%, rgba(56, 189, 248, 0.86) 100%)",
+    "prismGradient": "linear-gradient(125deg, rgba(157, 123, 255, 0.48), rgba(96, 165, 250, 0.38), rgba(244, 114, 182, 0.34))",
+    "shadowCard": "0 10px 28px -10px rgba(4, 3, 14, 0.80), 0 2px 8px rgba(13, 7, 34, 0.56)",
+    "shadowFloat": "0 24px 64px -16px rgba(4, 3, 14, 0.92), 0 6px 20px rgba(157, 123, 255, 0.18)"
+  },
+  "syntax": {
+    "comment": "#7D75A6",
+    "punctuation": "#A8A0CF",
+    "property": "#93C5FD",
+    "deleted": "#FB7185",
+    "inserted": "#4ADE80",
+    "tag": "#C084FC",
+    "constant": "#F472B6",
+    "number": "#FBBF24",
+    "string": "#6EE7B7",
+    "attrName": "#7DD3FC",
+    "builtin": "#B99EFF",
+    "operator": "#A5B4FC",
+    "variable": "#EBE7FF",
+    "attrValue": "#86EFAC",
+    "keyword": "#9D7BFF",
+    "function": "#60A5FA",
+    "className": "#FDE68A",
+    "regex": "#F472B6",
+    "defaultFg": "#EBE7FF"
   },
   "typography": {
     "sans": "\"Inter\", \"Segoe UI\", \"Microsoft YaHei UI\", system-ui, sans-serif",

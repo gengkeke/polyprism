@@ -90,7 +90,8 @@ export function buildMotionCss(theme, level = 'subtle') {
     return subtleBlock;
   }
 
-  // Expressive layer adds optical prism sheen, gentle hover elevation, and streaming pulse
+  // Expressive layer adds damped-spring micro-choreography, prism sheen, and tactile press feedback
+  const springEase = 'cubic-bezier(0.34, 1.56, 0.64, 1)';
   const expressiveBlock = `
 @media (prefers-reduced-motion: no-preference) {
   @keyframes polyprism-prism-sheen {
@@ -101,6 +102,31 @@ export function buildMotionCss(theme, level = 'subtle') {
   @keyframes polyprism-stream-pulse {
     0%, 100% { opacity: 0.72; }
     50% { opacity: 1; }
+  }
+
+  @keyframes polyprism-spring-in {
+    0% { opacity: 0.65; transform: translateY(4px) scale(0.985); }
+    70% { opacity: 1; transform: translateY(-0.5px) scale(1.002); }
+    100% { opacity: 1; transform: translateY(0) scale(1); }
+  }
+
+  .surface-composer:not([data-ag-plugin-ui]):not([data-polyprism-ui]) {
+    transition: background ${normal} ${easing}, box-shadow ${normal} ${easing}, transform 240ms ${springEase};
+  }
+
+  .agy-button:not([data-ag-plugin-ui]):not([data-polyprism-ui]),
+  [data-testid="conversation-row-sidebar"]:not([data-ag-plugin-ui]):not([data-polyprism-ui]) {
+    transition: background-color ${fast} ${easing}, box-shadow ${fast} ${easing}, transform 180ms ${springEase};
+  }
+
+  .agy-button:not([data-ag-plugin-ui]):not([data-polyprism-ui]):active {
+    transform: scale(0.98);
+  }
+
+  [data-base-ui-portal] [role="dialog"]:not([data-ag-plugin-ui]):not([data-polyprism-ui]),
+  [data-base-ui-portal] [role="listbox"]:not([data-ag-plugin-ui]):not([data-polyprism-ui]),
+  .agy-user-bubble-frame:not([data-ag-plugin-ui]):not([data-polyprism-ui]) {
+    animation: polyprism-spring-in 260ms ${springEase};
   }
 
   button[data-variant="primary"]:not([data-ag-plugin-ui] *):hover,
@@ -118,7 +144,7 @@ export function buildMotionCss(theme, level = 'subtle') {
   [data-card]:not([data-ag-plugin-ui] *):hover,
   .card:not([data-ag-plugin-ui] *):hover {
     transform: translateY(-1px);
-    transition: transform ${fast} ${easing}, box-shadow ${normal} ${easing};
+    transition: transform 200ms ${springEase}, box-shadow ${normal} ${easing};
   }
 
   [data-streaming="true"]:not([data-ag-plugin-ui] *) {

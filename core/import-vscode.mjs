@@ -447,11 +447,13 @@ export function importVsCodeTheme(
 
   const adjustments = [];
   if (autoFixContrast) {
-    const fixAgainstBoth = (tokenName, current, minRatio, bg1, bg2) => {
-      let step1 = adjustColorForContrast(current, bg1, minRatio);
-      let next = step1.color;
-      if (bg2 && contrastRatio(next, bg2, bg2) < minRatio) {
-        next = adjustColorForContrast(next, bg2, minRatio).color;
+    const fixAgainstSurfaces = (tokenName, current, minRatio, surfaces) => {
+      let next = current;
+      for (const bg of surfaces) {
+        if (!bg) continue;
+        if (contrastRatio(next, bg, bg) < minRatio) {
+          next = adjustColorForContrast(next, bg, minRatio).color;
+        }
       }
       if (next !== current) {
         adjustments.push({
@@ -464,11 +466,11 @@ export function importVsCodeTheme(
       return next;
     };
 
-    textPrimary = fixAgainstBoth('palette.text.primary', textPrimary, 4.5, base, panel);
-    textSecondary = fixAgainstBoth('palette.text.secondary', textSecondary, 4.5, base, panel);
-    textMuted = fixAgainstBoth('palette.text.muted', textMuted, 3.0, base, panel);
-    accentForeground = fixAgainstBoth('palette.accent.foreground', accentForeground, 4.5, accentPrimary, null);
-    codeText = fixAgainstBoth('palette.code.text', codeText, 4.5, codeBackground, null);
+    textPrimary = fixAgainstSurfaces('palette.text.primary', textPrimary, 4.5, [base, panel, overlay]);
+    textSecondary = fixAgainstSurfaces('palette.text.secondary', textSecondary, 4.5, [base, panel]);
+    textMuted = fixAgainstSurfaces('palette.text.muted', textMuted, 3.0, [base, panel]);
+    accentForeground = fixAgainstSurfaces('palette.accent.foreground', accentForeground, 4.5, [accentPrimary]);
+    codeText = fixAgainstSurfaces('palette.code.text', codeText, 4.5, [codeBackground]);
   }
 
   const resolvedName = String(name || parsed.name || id || 'Imported VS Code Theme').trim();
