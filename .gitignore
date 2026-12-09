@@ -1,0 +1,6 @@
+user/*
+!user/.gitkeep
+node_modules/
+*.log
+.DS_Store
+.env

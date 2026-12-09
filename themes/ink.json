@@ -1,0 +1,56 @@
+{
+  "id": "ink",
+  "name": "Ink",
+  "description": "Deep obsidian-blue ink surface with crisp silver typography and cool prism cyan accents.",
+  "appearance": "dark",
+  "palette": {
+    "surface": {
+      "base": "#0B0F17",
+      "panel": "#111827",
+      "elevated": "#182235",
+      "overlay": "#1E293B"
+    },
+    "text": {
+      "primary": "#F1F5F9",
+      "secondary": "#B6C2D4",
+      "muted": "#8294B0"
+    },
+    "accent": {
+      "primary": "#38BDF8",
+      "hover": "#7DD3FC",
+      "foreground": "#07131F"
+    },
+    "border": {
+      "subtle": "#1E293B",
+      "default": "#2A3950",
+      "strong": "#3E5271"
+    },
+    "status": {
+      "info": "#38BDF8",
+      "success": "#34D399",
+      "warning": "#FBBF24",
+      "danger": "#F87171"
+    },
+    "code": {
+      "background": "#080C12",
+      "text": "#E2E8F0"
+    }
+  },
+  "typography": {
+    "sans": "\"Inter\", \"Segoe UI\", \"Microsoft YaHei UI\", system-ui, sans-serif",
+    "mono": "\"JetBrains Mono\", \"Cascadia Code\", \"Consolas\", monospace",
+    "baseSize": "13.5px",
+    "lineHeight": "1.55"
+  },
+  "geometry": {
+    "radiusSm": "6px",
+    "radiusMd": "10px",
+    "radiusLg": "14px",
+    "density": "comfortable"
+  },
+  "motion": {
+    "durationFast": "120ms",
+    "durationNormal": "220ms",
+    "easing": "cubic-bezier(0.22, 1, 0.36, 1)"
+  }
+}

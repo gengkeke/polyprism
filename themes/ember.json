@@ -1,0 +1,56 @@
+{
+  "id": "ember",
+  "name": "Ember",
+  "description": "Warm espresso charcoal surface with cream typography and amber-terracotta accents.",
+  "appearance": "dark",
+  "palette": {
+    "surface": {
+      "base": "#14100E",
+      "panel": "#1D1714",
+      "elevated": "#28201B",
+      "overlay": "#322721"
+    },
+    "text": {
+      "primary": "#F7EFE6",
+      "secondary": "#D4C3B4",
+      "muted": "#A38E7C"
+    },
+    "accent": {
+      "primary": "#F59E0B",
+      "hover": "#FBBF24",
+      "foreground": "#1A1105"
+    },
+    "border": {
+      "subtle": "#2A211C",
+      "default": "#3C2F28",
+      "strong": "#57443A"
+    },
+    "status": {
+      "info": "#60A5FA",
+      "success": "#4ADE80",
+      "warning": "#FBBF24",
+      "danger": "#FB7185"
+    },
+    "code": {
+      "background": "#100C0A",
+      "text": "#F2E5D7"
+    }
+  },
+  "typography": {
+    "sans": "\"Inter\", \"Segoe UI\", \"Microsoft YaHei UI\", system-ui, sans-serif",
+    "mono": "\"JetBrains Mono\", \"Cascadia Code\", \"Consolas\", monospace",
+    "baseSize": "13.5px",
+    "lineHeight": "1.55"
+  },
+  "geometry": {
+    "radiusSm": "6px",
+    "radiusMd": "10px",
+    "radiusLg": "14px",
+    "density": "comfortable"
+  },
+  "motion": {
+    "durationFast": "130ms",
+    "durationNormal": "240ms",
+    "easing": "cubic-bezier(0.22, 1, 0.36, 1)"
+  }
+}

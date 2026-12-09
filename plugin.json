@@ -1,0 +1,12 @@
+{
+  "name": "polyprism",
+  "version": "0.1.0",
+  "displayName": "Polyprism",
+  "description": "Cross-host visual skins and semantic design-token theming for Antigravity and AI-native dev tools.",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "Run Polyprism doctor and probe to inspect Antigravity environment and CSS variables",
+    "List all Polyprism themes and run WCAG contrast validation",
+    "Compile the Ink theme for Antigravity and report mapped variables"
+  ]
+}

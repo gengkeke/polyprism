@@ -1,0 +1,30 @@
+{
+  "name": "polyprism",
+  "version": "0.1.0",
+  "description": "Cross-host visual skins for AI-native dev tools — themes, motion, typography and micro-interactions that feel native on Antigravity, DeepSeek Harness and beyond.",
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "bin": {
+    "polyprism": "./install.mjs"
+  },
+  "keywords": [
+    "antigravity",
+    "deepseek-harness",
+    "dsh-plugin",
+    "theming",
+    "electron",
+    "ui"
+  ],
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "doctor": "node install.mjs doctor",
+    "probe": "node install.mjs probe",
+    "verify": "node install.mjs verify",
+    "studio": "node install.mjs studio",
+    "check:themes": "node install.mjs theme check",
+    "validate:plugin": "agy plugin validate . --strict --json"
+  }
+}

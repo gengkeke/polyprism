@@ -1,0 +1,56 @@
+{
+  "id": "sand",
+  "name": "Sand",
+  "description": "Warm parchment-sand light surface with ink-brown typography and forest-ochre accents.",
+  "appearance": "light",
+  "palette": {
+    "surface": {
+      "base": "#F7F3EA",
+      "panel": "#FCF9F2",
+      "elevated": "#EFE8DA",
+      "overlay": "#E5DCCB"
+    },
+    "text": {
+      "primary": "#231E18",
+      "secondary": "#473E33",
+      "muted": "#6B5F50"
+    },
+    "accent": {
+      "primary": "#2F6B4F",
+      "hover": "#24553E",
+      "foreground": "#FAF7F0"
+    },
+    "border": {
+      "subtle": "#E7DFCF",
+      "default": "#D3C7B2",
+      "strong": "#A99980"
+    },
+    "status": {
+      "info": "#2563EB",
+      "success": "#2F6B4F",
+      "warning": "#B45309",
+      "danger": "#B91C1C"
+    },
+    "code": {
+      "background": "#EFE9DC",
+      "text": "#29231C"
+    }
+  },
+  "typography": {
+    "sans": "\"Inter\", \"Segoe UI\", \"Microsoft YaHei UI\", system-ui, sans-serif",
+    "mono": "\"JetBrains Mono\", \"Cascadia Code\", \"Consolas\", monospace",
+    "baseSize": "13.5px",
+    "lineHeight": "1.55"
+  },
+  "geometry": {
+    "radiusSm": "6px",
+    "radiusMd": "10px",
+    "radiusLg": "14px",
+    "density": "comfortable"
+  },
+  "motion": {
+    "durationFast": "130ms",
+    "durationNormal": "240ms",
+    "easing": "cubic-bezier(0.22, 1, 0.36, 1)"
+  }
+}
