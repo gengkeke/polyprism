@@ -83,6 +83,7 @@ export function buildThemeCatalog({ themes, tokenMap, patchesCss = '' }) {
  *   bootEnabled?: boolean,
  *   bootVolume?: number,
  *   homeEnhance?: boolean,
+ *   locale?: 'zh-CN' | 'en',
  *   studioUrl?: string,
  *   styleId?: string
  * }} options
@@ -104,6 +105,7 @@ export function buildInAppUiScript({
   bootEnabled = false,
   bootVolume = 0.8,
   homeEnhance = true,
+  locale = 'zh-CN',
   studioUrl = 'http://127.0.0.1:47119',
   styleId = 'polyprism-theme',
 }) {
@@ -123,6 +125,7 @@ export function buildInAppUiScript({
     bootEnabled: Boolean(bootEnabled),
     bootVolume: Number.isFinite(Number(bootVolume)) ? Number(bootVolume) : 0.8,
     homeEnhance: Boolean(homeEnhance),
+    locale: locale === 'en' ? 'en' : 'zh-CN',
     studioUrl,
     styleId,
   });
@@ -147,6 +150,7 @@ export function buildInAppUiScript({
     bootEnabled: uiCfg.bootEnabled,
     bootVolume: uiCfg.bootVolume,
     homeEnhance: uiCfg.homeEnhance,
+    locale: uiCfg.locale,
   });
   uiState.catalog = uiCfg.catalog;
   uiState.studioUrl = uiCfg.studioUrl;
@@ -165,6 +169,7 @@ export function buildInAppUiScript({
   uiState.bootEnabled = Boolean(uiCfg.bootEnabled);
   uiState.bootVolume = Number.isFinite(Number(uiCfg.bootVolume)) ? Number(uiCfg.bootVolume) : 0.8;
   uiState.homeEnhance = Boolean(uiCfg.homeEnhance);
+  uiState.locale = uiCfg.locale === 'en' ? 'en' : 'zh-CN';
 
   const markUi = (el) => {
     el.setAttribute('data-polyprism-ui', 'true');
@@ -354,6 +359,7 @@ export function buildInAppUiScript({
     bootEnabled,
     bootVolume,
     homeEnhance,
+    locale,
     persist = true,
   }) => {
     if (themeId !== undefined) uiState.themeId = themeId;
@@ -368,6 +374,7 @@ export function buildInAppUiScript({
     if (bootEnabled !== undefined) uiState.bootEnabled = Boolean(bootEnabled);
     if (bootVolume !== undefined) uiState.bootVolume = Number(bootVolume);
     if (homeEnhance !== undefined) uiState.homeEnhance = Boolean(homeEnhance);
+    if (locale !== undefined) uiState.locale = locale === 'en' ? 'en' : 'zh-CN';
 
     if (persist) {
       try {
@@ -385,6 +392,7 @@ export function buildInAppUiScript({
             bootEnabled: uiState.bootEnabled,
             bootVolume: uiState.bootVolume,
             homeEnhance: uiState.homeEnhance,
+            locale: uiState.locale,
           }));
         }
       } catch {}
@@ -480,6 +488,9 @@ export function buildInAppUiScript({
         fadeStartSeconds: packMeta.fadeStartSeconds,
         fadeDurationSeconds: packMeta.fadeDurationSeconds,
       });
+    }
+    if (window.__POLYPRISM_I18N__ && typeof window.__POLYPRISM_I18N__.setLocale === 'function') {
+      window.__POLYPRISM_I18N__.setLocale(uiState.locale);
     }
     if (window.__POLYPRISM_HOME__) {
       if (typeof window.__POLYPRISM_HOME__.setEnabled === 'function') {
@@ -800,6 +811,23 @@ export function buildInAppUiScript({
       bootSeg.appendChild(replayBtn);
     }
     nodes.push(bootRow);
+
+    // 第 5 行：界面语言
+    nodes.push(
+      makeSegmentedRow(
+        '界面语言',
+        'data-pp-locale',
+        [
+          { value: 'zh-CN', label: '中文' },
+          { value: 'en', label: 'English' },
+        ],
+        uiState.locale,
+        (loc) => {
+          applyUiSelection({ locale: loc });
+          notifyStudio('/api/theme/locale', { locale: loc });
+        }
+      )
+    );
 
     if (typeof container.replaceChildren === 'function') {
       container.replaceChildren(...nodes);

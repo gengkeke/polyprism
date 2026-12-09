@@ -5,7 +5,7 @@
 
 import { execFile, spawn } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
-import { dirname, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import {
@@ -25,6 +25,11 @@ import { CdpSession, listTargets } from '../core/cdp.mjs';
 import { compileTheme } from '../core/compiler.mjs';
 import { stopDaemon } from '../core/daemon.mjs';
 import { buildHomeRuntimeScript } from '../core/home-runtime.mjs';
+import {
+  buildI18nRuntimeScript,
+  loadHostI18nDictionary,
+  normalizeLocale,
+} from '../core/i18n-runtime.mjs';
 import { importVsCodeThemeFile } from '../core/import-vscode.mjs';
 import { injectThemeToSession, removeFromSession, verifySession } from '../core/injector.mjs';
 import { MARKER_END, MARKER_START } from '../core/markers.mjs';
@@ -135,6 +140,7 @@ async function buildRuntimeExtras({
   bootVolume = 0.8,
   allowMediaServer = true,
   homeEnhance = true,
+  locale = 'zh-CN',
   safeMode = false,
   rootDir = DEFAULT_ROOT_DIR,
   userDir,
@@ -148,8 +154,11 @@ async function buildRuntimeExtras({
       wallpaperScript: '',
       homeScript: '',
       bootScript: '',
+      i18nScript: '',
     };
   }
+
+  const normalizedLocale = normalizeLocale(locale);
 
   const wp = wallpaper ?? { mode: 'off', pack: 'builtin', customPath: null, opacity: 0.72, blur: 0 };
   const packs = await listMediaPacks({ userDir, rootDir });
@@ -201,6 +210,7 @@ async function buildRuntimeExtras({
       bootEnabled: Boolean(bootEnabled),
       bootVolume: clampBootVolume(bootVolume),
       homeEnhance,
+      locale: normalizedLocale,
     });
   }
 
@@ -253,7 +263,13 @@ async function buildRuntimeExtras({
     autoPlay: true,
   });
 
-  return { inAppUiScript, backdropScript, beamScript, wallpaperScript, homeScript, bootScript };
+  const dict = await loadHostI18nDictionary({
+    hostDir: join(resolve(rootDir), 'hosts', adapter.id),
+    userDir,
+  });
+  const i18nScript = buildI18nRuntimeScript({ locale: normalizedLocale, dict });
+
+  return { inAppUiScript, backdropScript, beamScript, wallpaperScript, homeScript, bootScript, i18nScript };
 }
 
 /**
@@ -267,6 +283,7 @@ async function injectCompiledLive({
   bootEnabled,
   bootVolume,
   homeEnhance,
+  locale,
   safeMode = false,
   yieldOnNativeAppearanceChange = true,
   rootDir = DEFAULT_ROOT_DIR,
@@ -277,17 +294,20 @@ async function injectCompiledLive({
   let effectiveHome = homeEnhance;
   let effectiveBoot = bootEnabled;
   let effectiveBootVol = bootVolume;
+  let effectiveLocale = locale;
   if (
     effectiveWp === undefined ||
     effectiveHome === undefined ||
     effectiveBoot === undefined ||
-    effectiveBootVol === undefined
+    effectiveBootVol === undefined ||
+    effectiveLocale === undefined
   ) {
     const { config: cur } = await loadConfig(userDir);
     if (effectiveWp === undefined) effectiveWp = resolveConfigWallpaper(cur);
     if (effectiveHome === undefined) effectiveHome = cur.homeEnhance !== false;
     if (effectiveBoot === undefined) effectiveBoot = Boolean(cur.bootEnabled);
     if (effectiveBootVol === undefined) effectiveBootVol = clampBootVolume(cur.bootVolume ?? 0.8);
+    if (effectiveLocale === undefined) effectiveLocale = normalizeLocale(cur.locale);
   }
 
   const extras = await buildRuntimeExtras({
@@ -301,6 +321,7 @@ async function injectCompiledLive({
     bootVolume: effectiveBootVol,
     allowMediaServer: true,
     homeEnhance: effectiveHome,
+    locale: effectiveLocale,
     safeMode,
     rootDir,
     userDir,
@@ -402,6 +423,7 @@ export async function runInstall({
   bootEnabled = false,
   bootVolume = 0.8,
   homeEnhance = true,
+  locale = 'zh-CN',
   noLauncher = false,
   includeIde = false,
   noInject = false,
@@ -423,6 +445,7 @@ export async function runInstall({
   const effectiveBoot = Boolean(bootEnabled);
   const clampedBootVol = clampBootVolume(bootVolume);
   const effectiveHome = Boolean(homeEnhance);
+  const normalizedLocale = normalizeLocale(locale);
 
   const { theme, compiled, wcag } = await compileValidatedTheme({
     themeId,
@@ -456,6 +479,7 @@ export async function runInstall({
       bootEnabled: effectiveBoot,
       bootVolume: clampedBootVol,
       homeEnhance: effectiveHome,
+      locale: normalizedLocale,
     });
     cssResult = await syncCustomCss(resolvedUserDir, compiled.mainCss);
   }
@@ -1161,6 +1185,72 @@ export async function runThemeHome({
 }
 
 /**
+ * Switch Antigravity UI localization mode (`zh-CN` | `en`), updating config and live CDP sessions.
+ */
+export async function runThemeLocale({
+  locale = 'zh-CN',
+  noInject = false,
+  dryRun = false,
+  userDir,
+  rootDir = DEFAULT_ROOT_DIR,
+  adapter = antigravityAdapter,
+}) {
+  const nextLocale = normalizeLocale(locale);
+  const resolvedUserDir = userDir ? resolve(userDir) : getUserPaths().userDir;
+  const { config: current } = await loadConfig(resolvedUserDir);
+  const activeTheme = current.activeTheme || 'ink';
+  const motionLevel = resolveConfigMotionLevel(current);
+  const opticalMode = resolveConfigOpticalMode(current);
+  const backdropMode = resolveConfigBackdropMode(current);
+  const beamMode = resolveConfigBeamMode(current);
+
+  const { theme, compiled } = await compileValidatedTheme({
+    themeId: activeTheme,
+    safeMode: Boolean(current.safeMode),
+    motionLevel,
+    opticalMode,
+    backdropMode,
+    rootDir,
+    userDir: resolvedUserDir,
+    adapter,
+  });
+
+  if (!dryRun) {
+    await saveConfig(resolvedUserDir, { locale: nextLocale });
+    await syncCustomCss(resolvedUserDir, compiled.mainCss);
+  }
+
+  let injectionStatus = dryRun ? 'dry_run' : noInject ? 'skipped' : 'offline';
+  let liveTargets = [];
+  if (!dryRun && !noInject) {
+    const cdpRes = await injectCompiledLive({
+      theme,
+      compiled,
+      beamMode,
+      locale: nextLocale,
+      safeMode: Boolean(current.safeMode),
+      yieldOnNativeAppearanceChange: current.yieldOnNativeAppearanceChange,
+      rootDir,
+      userDir: resolvedUserDir,
+      adapter,
+    });
+    liveTargets = cdpRes.targets;
+    if (cdpRes.available && cdpRes.targets.some((t) => t.ok)) {
+      injectionStatus = 'injected';
+    }
+  }
+
+  return {
+    ok: true,
+    dryRun,
+    activeTheme: compiled.themeId,
+    locale: nextLocale,
+    injectionStatus,
+    liveTargets,
+  };
+}
+
+/**
  * Import a VS Code JSON/JSONC theme file with optional WCAG auto-fix and save into `user/themes/`.
  */
 export async function runThemeImport({
@@ -1286,6 +1376,7 @@ export async function runVerify({
     bootEnabled: Boolean(config.bootEnabled),
     bootVolume: clampBootVolume(config.bootVolume ?? 0.8),
     homeEnhance,
+    locale: normalizeLocale(config.locale),
     themeCheck,
     customCssCheck,
     backupCheck,

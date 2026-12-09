@@ -80,11 +80,13 @@ canvas[data-polyprism-backdrop="true"] {
   background-color: transparent !important;
 }
 [data-main-content-body="true"]:not([data-has-browser-hole="true"]):not([data-polyprism-ui]):not([data-ag-plugin-ui]) {
-  background-color: color-mix(in srgb, var(--polyprism-palette-surface-base) 24%, transparent) !important;
+  background-color: color-mix(in srgb, var(--polyprism-palette-surface-base) 14%, transparent) !important;
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
-  border: 1px solid var(--polyprism-palette-border-subtle) !important;
-  box-shadow: inset 0 1px 0 var(--polyprism-optical-specular-edge) !important;
+  border: none !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  margin: 0 !important;
 }`;
 }
 

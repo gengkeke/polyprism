@@ -22,7 +22,8 @@
  *   beamScript?: string,
  *   wallpaperScript?: string,
  *   homeScript?: string,
- *   bootScript?: string
+ *   bootScript?: string,
+ *   i18nScript?: string
  * }} options
  * @returns {string}
  */
@@ -41,6 +42,7 @@ export function buildAntiFoucBootstrapScript({
   wallpaperScript = '',
   homeScript = '',
   bootScript = '',
+  i18nScript = '',
 }) {
   const payload = JSON.stringify({
     styleId,
@@ -58,6 +60,7 @@ export function buildAntiFoucBootstrapScript({
   const encodedWallpaperScript = JSON.stringify(wallpaperScript || '');
   const encodedHomeScript = JSON.stringify(homeScript || '');
   const encodedBootScript = JSON.stringify(bootScript || '');
+  const encodedI18nScript = JSON.stringify(i18nScript || '');
 
   return `(() => {
   const cfg = ${payload};
@@ -256,6 +259,9 @@ export function buildAntiFoucBootstrapScript({
   window.__POLYPRISM_REMOVE__ = () => {
     let removedCount = removeInjectedStyles({ markYielded: false });
     purgeLegacyVial();
+    if (typeof window.__POLYPRISM_I18N_CLEANUP__ === 'function') {
+      try { window.__POLYPRISM_I18N_CLEANUP__(); } catch {}
+    }
     if (typeof window.__POLYPRISM_BOOT_CLEANUP__ === 'function') {
       try { window.__POLYPRISM_BOOT_CLEANUP__(); } catch {}
     }
@@ -326,17 +332,18 @@ export function buildAntiFoucBootstrapScript({
     window.__POLYPRISM_APPEARANCE_OBSERVER__ = obs;
   }
 
-  // 5. Optional runtime modules (wallpaper, backdrop canvas, composer beam, home studio, boot intro, and Settings Appearance card)
+  // 5. Optional runtime modules (wallpaper, backdrop canvas, composer beam, home studio, boot intro, i18n, and Settings Appearance card)
   const wallpaperCode = ${encodedWallpaperScript};
   const backdropCode = ${encodedBackdropScript};
   const beamCode = ${encodedBeamScript};
   const homeCode = ${encodedHomeScript};
   const bootCode = ${encodedBootScript};
+  const i18nCode = ${encodedI18nScript};
   const uiScript = ${encodedUiScript};
-  if (wallpaperCode || backdropCode || beamCode || homeCode || bootCode || uiScript) {
+  if (wallpaperCode || backdropCode || beamCode || homeCode || bootCode || i18nCode || uiScript) {
     const runExtras = () => {
       purgeLegacyVial();
-      for (const code of [wallpaperCode, backdropCode, beamCode, homeCode, bootCode, uiScript]) {
+      for (const code of [wallpaperCode, backdropCode, beamCode, homeCode, bootCode, i18nCode, uiScript]) {
         if (!code) continue;
         try {
           (0, eval)(code);
@@ -366,7 +373,7 @@ export function buildAntiFoucBootstrapScript({
  * Inject compiled theme into a live CDP page session with anti-FOUC persistence on reload.
  * @param {import('./cdp.mjs').CdpSession} session
  * @param {import('./types.mjs').CompileResult} compiled
- * @param {{ styleId?: string, yieldOnNativeAppearanceChange?: boolean, inAppUiScript?: string, backdropScript?: string, beamScript?: string, wallpaperScript?: string, homeScript?: string, bootScript?: string }} [options]
+ * @param {{ styleId?: string, yieldOnNativeAppearanceChange?: boolean, inAppUiScript?: string, backdropScript?: string, beamScript?: string, wallpaperScript?: string, homeScript?: string, bootScript?: string, i18nScript?: string }} [options]
  * @returns {Promise<{ ok: boolean, scriptIdentifier: string | null, evaluation: any }>}
  */
 export async function injectThemeToSession(session, compiled, options = {}) {
@@ -385,6 +392,7 @@ export async function injectThemeToSession(session, compiled, options = {}) {
     wallpaperScript: options.wallpaperScript ?? '',
     homeScript: options.homeScript ?? '',
     bootScript: options.bootScript ?? '',
+    i18nScript: options.i18nScript ?? '',
   });
 
   await session.send('Page.enable');

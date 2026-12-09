@@ -188,6 +188,12 @@ export function renderStudioHtml() {
         </label>
         <label><input type="checkbox" id="bootToggle" /> 开屏动画</label>
         <button id="replayBootBtn">重播</button>
+        <label>界面语言:
+          <select id="localeSelect">
+            <option value="zh-CN">中文</option>
+            <option value="en">English</option>
+          </select>
+        </label>
         <label><input type="checkbox" id="safeModeToggle" /> 安全模式</label>
         <button id="verifyBtn">状态检测</button>
         <button id="rollbackBtn">回滚快照</button>
@@ -239,6 +245,7 @@ export function renderStudioHtml() {
       $('packSelect').value = state.config.wallpaperPack || 'builtin';
       $('wallpaperSelect').value = state.config.wallpaperMode || 'off';
       $('bootToggle').checked = Boolean(state.config.bootEnabled);
+      $('localeSelect').value = state.config.locale === 'en' ? 'en' : 'zh-CN';
       $('safeModeToggle').checked = Boolean(state.config.safeMode);
 
       $('statusBadges').innerHTML = [
@@ -247,6 +254,7 @@ export function renderStudioHtml() {
         '<span class="badge">壁纸素材: ' + (state.config.wallpaperPack || 'builtin') + '</span>',
         '<span class="badge">背景壁纸: ' + (state.config.wallpaperMode || 'off') + '</span>',
         '<span class="badge">开屏动画: ' + (state.config.bootEnabled ? '开启' : '关闭') + '</span>',
+        '<span class="badge">语言: ' + (state.config.locale === 'en' ? 'English' : '中文') + '</span>',
         '<span class="badge">快照: ' + state.snapshots.length + '</span>',
       ].join('');
 
@@ -332,6 +340,16 @@ export function renderStudioHtml() {
       try {
         const r = await api('/api/theme/boot', { replay: true, pack: $('packSelect').value });
         $('actionLog').textContent = JSON.stringify(r, null, 2);
+      } catch (e) {
+        $('actionLog').textContent = '错误: ' + e.message;
+      }
+    };
+
+    $('localeSelect').onchange = async () => {
+      try {
+        const r = await api('/api/theme/locale', { locale: $('localeSelect').value });
+        $('actionLog').textContent = JSON.stringify(r, null, 2);
+        await refresh();
       } catch (e) {
         $('actionLog').textContent = '错误: ' + e.message;
       }

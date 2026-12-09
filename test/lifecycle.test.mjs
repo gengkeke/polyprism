@@ -10,6 +10,7 @@ import {
   runThemeBeam,
   runThemeBoot,
   runThemeHome,
+  runThemeLocale,
   runThemeUse,
   runThemeWallpaper,
   runUninstall,
@@ -59,6 +60,8 @@ test('lifecycle end-to-end: install -> theme use -> verify -> upgrade -> rollbac
     assert.equal(bootRes.bootVolume, 0.6);
     const homeRes = await runThemeHome({ enabled: false, noInject: true, userDir });
     assert.equal(homeRes.homeEnhance, false);
+    const locRes = await runThemeLocale({ locale: 'en', noInject: true, userDir });
+    assert.equal(locRes.locale, 'en');
 
     // 3. Offline verify passes
     const verified = await runVerify({ live: false, userDir });
@@ -70,6 +73,7 @@ test('lifecycle end-to-end: install -> theme use -> verify -> upgrade -> rollbac
     assert.equal(verified.wallpaperPack, 'gemini');
     assert.equal(verified.bootEnabled, true);
     assert.equal(verified.homeEnhance, false);
+    assert.equal(verified.locale, 'en');
     assert.equal(verified.customCssCheck.ok, true);
 
     // 4. Upgrade creates a snapshot of youlin

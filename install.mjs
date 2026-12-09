@@ -36,6 +36,7 @@ import {
   runThemeBoot,
   runThemeHome,
   runThemeImport,
+  runThemeLocale,
   runThemeMotion,
   runThemeOptical,
   runThemeUse,
@@ -72,7 +73,7 @@ function printHelp() {
 Usage:
   node install.mjs doctor
   node install.mjs probe [--smoke-test]
-  node install.mjs install [--theme <id>] [--optical <prism|solid>] [--backdrop <off|gemini|aurora|starfield|waves>] [--beam <always|active|off>] [--motion <off|subtle|expressive>] [--wallpaper <off|image|video|custom>] [--wallpaper-pack <builtin|gemini|deepseek|claude|codex>] [--wallpaper-file <path>] [--wallpaper-opacity <n>] [--wallpaper-blur <n>] [--boot <on|off>] [--boot-volume <0-1>] [--home <on|off>] [--safe-mode] [--no-launcher] [--include-ide] [--no-inject] [--dry-run]
+  node install.mjs install [--theme <id>] [--optical <prism|solid>] [--backdrop <off|gemini|aurora|starfield|waves>] [--beam <always|active|off>] [--motion <off|subtle|expressive>] [--wallpaper <off|image|video|custom>] [--wallpaper-pack <builtin|gemini|deepseek|claude|codex>] [--wallpaper-file <path>] [--wallpaper-opacity <n>] [--wallpaper-blur <n>] [--boot <on|off>] [--boot-volume <0-1>] [--home <on|off>] [--locale <zh-CN|en>] [--safe-mode] [--no-launcher] [--include-ide] [--no-inject] [--dry-run]
   node install.mjs verify [--safe-mode] [--offline]
   node install.mjs relaunch [--dry-run]
   node install.mjs upgrade [--no-inject] [--dry-run]
@@ -94,6 +95,7 @@ Usage:
   node install.mjs theme wallpaper <off|image|video|custom> [--pack <builtin|gemini|deepseek|claude|codex>] [--file <path>] [--opacity <0.10-1>] [--blur <0-24>] [--no-inject] [--dry-run]
   node install.mjs theme boot <on|off|replay> [--pack <builtin|gemini|deepseek|claude|codex>] [--volume <0-1>] [--no-inject] [--dry-run]
   node install.mjs theme home <on|off> [--no-inject] [--dry-run]
+  node install.mjs theme locale <zh-CN|en> [--no-inject] [--dry-run]
   node install.mjs theme import <file> [--id <id>] [--name <name>] [--save] [--no-auto-fix]
 `);
 }
@@ -213,6 +215,7 @@ async function cmdInstall(args) {
   const bootVolume = bootVolRaw !== undefined ? Number(bootVolRaw) : 0.8;
   const homeRaw = getFlagValue(args, '--home');
   const homeEnhance = homeRaw ? homeRaw.toLowerCase() !== 'off' && homeRaw.toLowerCase() !== 'false' : true;
+  const locale = getFlagValue(args, '--locale') ?? 'zh-CN';
   const safeMode = args.includes('--safe-mode');
   const noLauncher = args.includes('--no-launcher');
   const includeIde = args.includes('--include-ide');
@@ -233,6 +236,7 @@ async function cmdInstall(args) {
     bootEnabled,
     bootVolume,
     homeEnhance,
+    locale,
     safeMode,
     noLauncher,
     includeIde,
@@ -249,6 +253,7 @@ async function cmdInstall(args) {
   console.log(`Wallpaper     : ${res.wallpaperMode} [pack: ${wallpaperPack}]${res.wallpaperCustomPath ? ` (${res.wallpaperCustomPath})` : ''}`);
   console.log(`Boot Intro    : ${bootEnabled ? `on (vol ${bootVolume})` : 'off'}`);
   console.log(`New Chat Home : ${res.homeEnhance ? 'on' : 'off'}`);
+  console.log(`Locale        : ${locale}`);
   console.log(`Safe mode     : ${res.safeMode}`);
   console.log(`Config        : ${res.configPath}`);
   console.log(`Custom CSS    : ${res.customCssPath}`);
@@ -643,6 +648,23 @@ async function cmdTheme(args) {
     console.log(`=== Polyprism New Chat Home${dryRun ? ' (dry-run)' : ''} ===`);
     console.log(`Active Theme  : ${res.activeTheme}`);
     console.log(`Home Studio   : ${res.homeEnhance ? 'on' : 'off'}`);
+    console.log(`Injection     : ${res.injectionStatus}`);
+    return;
+  }
+
+  if (sub === 'locale') {
+    const raw = args[1];
+    if (!raw || raw.startsWith('--')) {
+      console.error('Usage: node install.mjs theme locale <zh-CN|en> [--no-inject] [--dry-run]');
+      process.exitCode = 1;
+      return;
+    }
+    const noInject = args.includes('--no-inject');
+    const dryRun = args.includes('--dry-run');
+    const res = await runThemeLocale({ locale: raw, noInject, dryRun });
+    console.log(`=== Polyprism Locale${dryRun ? ' (dry-run)' : ''} ===`);
+    console.log(`Active Theme  : ${res.activeTheme}`);
+    console.log(`Locale        : ${res.locale}`);
     console.log(`Injection     : ${res.injectionStatus}`);
     return;
   }

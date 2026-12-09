@@ -240,17 +240,34 @@ test('wallpaper runtime mounts image/video, pauses on hidden tab, accepts custom
   // Image mode mounts behind existing body child
   const wpContainer = document.querySelector('[data-polyprism-wallpaper="true"]');
   assert.ok(wpContainer);
+  assert.equal(document.documentElement.getAttribute('data-polyprism-wallpaper'), 'active');
   assert.equal(body.children[0], wpContainer);
   const img = wpContainer.querySelector('img');
+  const scrim = wpContainer.querySelector('[data-polyprism-wallpaper-scrim="true"]');
   assert.ok(img);
+  assert.ok(scrim);
   assert.ok(img.src.startsWith('data:image/jpeg;base64,'));
   assert.equal(img.style.opacity, '0.72');
   assert.equal(img.style.filter, 'none');
+  assert.equal(img.style.transform, 'none');
+
+  // At 100% opacity, scrim is transparent, blur=0 keeps transform=none, and CSS clears veils & blur
+  sandbox.__POLYPRISM_WALLPAPER__.update({ opacity: 1, blur: 0 });
+  assert.equal(img.style.opacity, '1');
+  assert.equal(img.style.transform, 'none');
+  assert.equal(scrim.style.background, 'transparent');
+  const wpStyleAt100 = document.getElementById('polyprism-wallpaper-styles')?.textContent || '';
+  assert.ok(wpStyleAt100.includes('0%, transparent)'));
+  assert.ok(wpStyleAt100.includes('backdrop-filter: none !important;'));
+  assert.ok(wpStyleAt100.includes('[data-testid="changed-files-card"]'));
+  assert.ok(wpStyleAt100.includes('[data-testid="conversation-view"] div.pointer-events-none.absolute.bottom-0'));
 
   // Tuning opacity & blur
   sandbox.__POLYPRISM_WALLPAPER__.update({ opacity: 0.45, blur: 6 });
   assert.equal(img.style.opacity, '0.45');
   assert.equal(img.style.filter, 'blur(6px)');
+  assert.equal(img.style.transform, 'scale(1.03)');
+  assert.ok(scrim.style.background.startsWith('rgba('));
 
   // Video mode uses Blob URL and plays/pauses on document.hidden
   sandbox.__POLYPRISM_WALLPAPER__.update({ mode: 'video' });
@@ -285,6 +302,7 @@ test('wallpaper runtime mounts image/video, pauses on hidden tab, accepts custom
   sandbox.__POLYPRISM_WALLPAPER__.update({ mode: 'off' });
   assert.equal(document.querySelector('[data-polyprism-wallpaper="true"]'), null);
   assert.equal(document.getElementById('polyprism-wallpaper-styles'), null);
+  assert.equal(document.documentElement.getAttribute('data-polyprism-wallpaper'), null);
 
   // Pack-backed HTTP loopback streaming URL overrides offline base64 when configured
   const packScript = buildWallpaperRuntimeScript({
@@ -306,8 +324,23 @@ test('wallpaper runtime mounts image/video, pauses on hidden tab, accepts custom
   sandbox.__POLYPRISM_WALLPAPER__.update({ mode: 'image' });
   assert.equal(document.querySelector('img').src, 'http://127.0.0.1:47120/media/packs/gemini/preview.jpg');
 
+  // Failed image load (complete === true && naturalWidth === 0) retries src assignment on update
+  const retryImg = document.querySelector('img');
+  retryImg.complete = true;
+  retryImg.naturalWidth = 0;
+  let removeSrcCalled = false;
+  const origRemoveAttr = retryImg.removeAttribute.bind(retryImg);
+  retryImg.removeAttribute = (k) => {
+    if (k === 'src') removeSrcCalled = true;
+    origRemoveAttr(k);
+  };
+  sandbox.__POLYPRISM_WALLPAPER__.update({ mode: 'image' });
+  assert.equal(removeSrcCalled, true);
+  assert.equal(retryImg.src, 'http://127.0.0.1:47120/media/packs/gemini/preview.jpg');
+
   // Cleanup revokes Blobs & clears controller
   assert.equal(sandbox.__POLYPRISM_WALLPAPER_CLEANUP__(), true);
   assert.equal(sandbox.__POLYPRISM_WALLPAPER__, undefined);
+  assert.equal(document.documentElement.getAttribute('data-polyprism-wallpaper'), null);
   assert.equal(revokedBlobs.length >= 2, true);
 });

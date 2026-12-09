@@ -30,6 +30,7 @@ test('loadConfig and saveConfig persist defaults and timestamps', async () => {
     assert.equal(initial.config.bootEnabled, false);
     assert.equal(initial.config.bootVolume, 0.8);
     assert.equal(initial.config.homeEnhance, true);
+    assert.equal(initial.config.locale, 'zh-CN');
 
     const saved = await saveConfig(dir, { activeTheme: 'youlin' });
     assert.equal(saved.config.activeTheme, 'youlin');

@@ -17,6 +17,7 @@ import { buildBootRuntimeScript, clampBootVolume } from './boot-runtime.mjs';
 import { CdpSession, listTargets } from './cdp.mjs';
 import { compileTheme } from './compiler.mjs';
 import { buildHomeRuntimeScript } from './home-runtime.mjs';
+import { buildI18nRuntimeScript, loadHostI18nDictionary, normalizeLocale } from './i18n-runtime.mjs';
 import { injectThemeToSession } from './injector.mjs';
 import { buildPackMediaUrls, listMediaPacks } from './media-packs.mjs';
 import { DEFAULT_MEDIA_PORT, getMediaServerStatus, startMediaServerInProcess } from './media-server.mjs';
@@ -167,6 +168,7 @@ async function defaultInjectTarget({ target, userDir, rootDir, adapter, mediaUrl
   const bootEnabled = Boolean(config.bootEnabled);
   const bootVolume = clampBootVolume(config.bootVolume ?? 0.8);
   const homeEnhance = config.homeEnhance !== false;
+  const locale = normalizeLocale(config.locale);
 
   const { theme } = await loadThemeById(activeTheme, { rootDir, userDir });
   const schemaRes = validateTheme(theme);
@@ -199,6 +201,7 @@ async function defaultInjectTarget({ target, userDir, rootDir, adapter, mediaUrl
   let wallpaperScript = '';
   let homeScript = '';
   let bootScript = '';
+  let i18nScript = '';
 
   if (!safeMode) {
     const packs = await listMediaPacks({ userDir, rootDir });
@@ -234,6 +237,7 @@ async function defaultInjectTarget({ target, userDir, rootDir, adapter, mediaUrl
         bootEnabled,
         bootVolume,
         homeEnhance,
+        locale,
       });
     }
     backdropScript = buildBackdropRuntimeScript({
@@ -280,6 +284,11 @@ async function defaultInjectTarget({ target, userDir, rootDir, adapter, mediaUrl
       fadeDurationSeconds: activePackMeta.fadeDurationSeconds,
       autoPlay: true,
     });
+    const dict = await loadHostI18nDictionary({
+      hostDir: join(resolve(rootDir), 'hosts', adapter.id),
+      userDir,
+    });
+    i18nScript = buildI18nRuntimeScript({ locale, dict });
   }
 
   const session = new CdpSession(/** @type {string} */ (target.webSocketDebuggerUrl));
@@ -293,6 +302,7 @@ async function defaultInjectTarget({ target, userDir, rootDir, adapter, mediaUrl
       wallpaperScript,
       homeScript,
       bootScript,
+      i18nScript,
     });
   } finally {
     await session.close();

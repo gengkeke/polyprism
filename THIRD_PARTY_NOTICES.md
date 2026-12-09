@@ -14,3 +14,7 @@ Polyprism bundles the following permissive-licensed community wallpaper assets f
 Polyprism does **not** redistribute or bundle these files in this MIT repository. When a user explicitly runs `node install.mjs media fetch <pack>`, Polyprism downloads the upstream preview/loop/intro files verbatim alongside their upstream `LICENSE.md` into `user/media/packs/<pack>/`:
 - **Upstream Repository**: https://github.com/wynneceles/ai-boot-animations (`antigravity/`, `deepseek/`, `claude/`, `codex/`)
 - **Media Assets License**: **CC BY-NC-ND 4.0** (no commercial use, no derivative modifications/re-distribution; see `assets/LICENSE.md` and `CREDITS.md` inside each upstream pack directory).
+
+## 4. Antigravity Chinese Localization Dictionary (`hosts/antigravity/i18n/zh-CN.json`)
+- **Upstream Repository**: https://github.com/Anarcadia/chuanban-antigravity-theme-patch (`core/i18n.json`)
+- **License**: MIT License (Copyright (c) 2026 忒修斯的船板 (Anarcadia))

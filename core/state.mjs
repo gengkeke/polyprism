@@ -30,6 +30,7 @@ export const DEFAULT_CONFIG = Object.freeze({
   bootEnabled: false,
   bootVolume: 0.8,
   homeEnhance: true,
+  locale: 'zh-CN',
   yieldOnNativeAppearanceChange: true,
   installedAt: null,
   updatedAt: null,

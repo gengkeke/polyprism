@@ -14,6 +14,7 @@ import {
   runThemeBeam,
   runThemeBoot,
   runThemeHome,
+  runThemeLocale,
   runThemeMotion,
   runThemeOptical,
   runThemeUse,
@@ -304,6 +305,19 @@ export async function createStudioServer({
         const body = await readJsonBody(req);
         const result = await runThemeHome({
           enabled: body.enabled,
+          noInject,
+          userDir: resolvedUserDir,
+          rootDir: resolvedRootDir,
+          adapter,
+        });
+        sendJson(res, 200, result);
+        return;
+      }
+
+      if (method === 'POST' && urlPath === '/api/theme/locale') {
+        const body = await readJsonBody(req);
+        const result = await runThemeLocale({
+          locale: body.locale,
           noInject,
           userDir: resolvedUserDir,
           rootDir: resolvedRootDir,

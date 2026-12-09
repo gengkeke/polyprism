@@ -50,6 +50,7 @@ node install.mjs media fetch gemini         # 可选：按需原样拉取 Gemini
 node install.mjs theme wallpaper video --pack gemini --opacity 0.42
 node install.mjs theme boot on --pack gemini # 可选：启用全屏开机动画（支持 `theme boot replay` 立即重播）
 node install.mjs theme home on              # 新对话空白页增强（动态问候 + 快捷提示词卡片）
+node install.mjs theme locale zh-CN         # Antigravity 原生界面无损汉化（zh-CN | en，支持 user/i18n.override.json 热覆盖）
 node install.mjs theme motion expressive
 node install.mjs theme import ./my-vscode-theme.jsonc --save
 

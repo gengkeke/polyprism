@@ -230,7 +230,16 @@ export function buildWallpaperRuntimeScript({
     videoPlaying: false,
   };
 
-  const WP_CSS = \`
+  const buildWpCss = () => {
+    const op = clampOpacity(state.opacity);
+    const contentVeilPct = op >= 0.80 ? 0 : Math.round(((0.80 - op) / 0.70) * 14);
+    const sidebarVeilPct = op >= 0.90 ? 0 : Math.round(((0.90 - op) / 0.80) * 36);
+    const sidebarBlurPx = op >= 0.90 ? 0 : Math.round(((0.90 - op) / 0.80) * 14);
+    const sidebarBorderPct = op >= 0.90 ? 22 : 45;
+    const backdropOpacity = Number(Math.max(0.10, 0.55 - op * 0.45).toFixed(2));
+    const sidebarBlurCss = sidebarBlurPx > 0 ? 'blur(' + sidebarBlurPx + 'px) saturate(135%)' : 'none';
+
+    return \`
     [data-polyprism-wallpaper="true"] {
       position: fixed !important;
       inset: 0 !important;
@@ -245,7 +254,7 @@ export function buildWallpaperRuntimeScript({
       height: 100%;
       object-fit: cover;
       display: block;
-      transform: scale(1.03);
+      transform: none;
       transition: opacity 260ms ease, filter 260ms ease;
     }
     [data-polyprism-wallpaper-scrim="true"] {
@@ -261,12 +270,68 @@ export function buildWallpaperRuntimeScript({
       z-index: 2;
       background-color: transparent !important;
     }
-    [data-main-content-body="true"]:not([data-has-browser-hole="true"]):not([data-polyprism-ui]):not([data-ag-plugin-ui]) {
-      background-color: color-mix(in srgb, var(--polyprism-palette-surface-base) 22%, transparent) !important;
+    html[data-polyprism-wallpaper="active"] .agy-shell:not([data-polyprism-ui]):not([data-ag-plugin-ui]),
+    html[data-polyprism-wallpaper="active"] .agy-inset-shell:not([data-polyprism-ui]):not([data-ag-plugin-ui]) {
+      background-image: none !important;
+    }
+    html[data-polyprism-wallpaper="active"] .agy-shell:not([data-polyprism-ui]):not([data-ag-plugin-ui])::before {
+      opacity: 0 !important;
+    }
+    html[data-polyprism-wallpaper="active"] canvas[data-polyprism-backdrop="true"] {
+      opacity: \${backdropOpacity} !important;
+    }
+    html[data-polyprism-wallpaper="active"] [data-main-content-body="true"]:not([data-has-browser-hole="true"]):not([data-polyprism-ui]):not([data-ag-plugin-ui]),
+    html[data-polyprism-wallpaper="active"] [data-side-panel-body="true"]:not([data-has-browser-hole="true"]):not([data-polyprism-ui]):not([data-ag-plugin-ui]) {
+      background-color: color-mix(in srgb, var(--polyprism-palette-surface-base) \${contentVeilPct}%, transparent) !important;
+      backdrop-filter: none !important;
+      -webkit-backdrop-filter: none !important;
+      border: none !important;
+      border-radius: 0 !important;
+      box-shadow: none !important;
+      margin: 0 !important;
+    }
+    html[data-polyprism-wallpaper="active"] [data-testid="sidebar-split"] > :first-child:not([data-polyprism-ui]):not([data-ag-plugin-ui]) {
+      background-color: color-mix(in srgb, var(--polyprism-palette-surface-panel) \${sidebarVeilPct}%, transparent) !important;
+      backdrop-filter: \${sidebarBlurCss} !important;
+      -webkit-backdrop-filter: \${sidebarBlurCss} !important;
+      border-right: 1px solid color-mix(in srgb, var(--polyprism-palette-border-subtle) \${sidebarBorderPct}%, transparent) !important;
+      box-shadow: none !important;
+    }
+    html[data-polyprism-wallpaper="active"] [data-testid="sidebar-split"] > :first-child [role="navigation"]:not([data-polyprism-ui]):not([data-ag-plugin-ui]),
+    html[data-polyprism-wallpaper="active"] [data-testid="sidebar-split"] > :first-child .bg-sidebar:not([data-polyprism-ui]):not([data-ag-plugin-ui]),
+    html[data-polyprism-wallpaper="active"] [data-testid="sidebar-split"] > :first-child [data-testid="project-header"]:not([data-polyprism-ui]):not([data-ag-plugin-ui]) {
+      background-color: transparent !important;
+    }
+    html[data-polyprism-wallpaper="active"] [data-testid="pane-titlebar-toolbar"]:not([data-polyprism-ui]):not([data-ag-plugin-ui]),
+    html[data-polyprism-wallpaper="active"] [data-testid="window-controls-reserve"]:not([data-polyprism-ui]):not([data-ag-plugin-ui]),
+    html[data-polyprism-wallpaper="active"] [data-testid="custom-window-controls"]:not([data-polyprism-ui]):not([data-ag-plugin-ui]),
+    html[data-polyprism-wallpaper="active"] [class*="bg-[var(--shell-canvas)]"]:not([data-polyprism-ui]):not([data-ag-plugin-ui]) {
+      background-color: transparent !important;
+      backdrop-filter: none !important;
+      -webkit-backdrop-filter: none !important;
+      border: none !important;
+      box-shadow: none !important;
+    }
+    html[data-polyprism-wallpaper="active"] [data-testid="changed-files-card"]:not([data-polyprism-ui]):not([data-ag-plugin-ui]) {
+      background-color: transparent !important;
+      background-image: none !important;
+      backdrop-filter: none !important;
+      -webkit-backdrop-filter: none !important;
+      border: none !important;
+      box-shadow: none !important;
+    }
+    html[data-polyprism-wallpaper="active"] [data-testid="changed-files-card"] [data-testid="changed-files-card-review"]:not([data-polyprism-ui]):not([data-ag-plugin-ui]) {
+      background-color: color-mix(in srgb, var(--polyprism-palette-surface-elevated) 24%, transparent) !important;
       backdrop-filter: none !important;
       -webkit-backdrop-filter: none !important;
     }
+    html[data-polyprism-wallpaper="active"] [data-testid="conversation-view"] div.pointer-events-none.absolute.bottom-0:not([data-polyprism-ui]):not([data-ag-plugin-ui]),
+    html[data-polyprism-wallpaper="active"] [data-testid="conversation-view"] div.pointer-events-none[style*="linear-gradient"]:not([data-polyprism-ui]):not([data-ag-plugin-ui]) {
+      background: transparent !important;
+      background-image: none !important;
+    }
   \`;
+  };
 
   const prefersReducedMotion = () => {
     try {
@@ -288,7 +353,8 @@ export function buildWallpaperRuntimeScript({
       el.id = WP_STYLE_ID;
       parent.appendChild(el);
     }
-    if (el.textContent !== WP_CSS) el.textContent = WP_CSS;
+    const cssText = buildWpCss();
+    if (el.textContent !== cssText) el.textContent = cssText;
   };
 
   const cleanupMediaElement = () => {
@@ -305,6 +371,9 @@ export function buildWallpaperRuntimeScript({
 
   const removeWallpaperDom = () => {
     cleanupMediaElement();
+    if (document.documentElement && typeof document.documentElement.removeAttribute === 'function') {
+      document.documentElement.removeAttribute(WP_ATTR);
+    }
     for (const node of Array.from(document.querySelectorAll('[' + WP_ATTR + '="true"]'))) {
       node.remove();
     }
@@ -422,6 +491,9 @@ export function buildWallpaperRuntimeScript({
     }
 
     ensureStyles();
+    if (document.documentElement && typeof document.documentElement.setAttribute === 'function') {
+      document.documentElement.setAttribute(WP_ATTR, 'active');
+    }
 
     const host = document.body || document.documentElement;
     if (!host) return;
@@ -464,7 +536,13 @@ export function buildWallpaperRuntimeScript({
       state.scrimEl = scrim;
     }
 
-    if (mediaEl.getAttribute('src') !== active.src && mediaEl.src !== active.src) {
+    const srcChanged = mediaEl.getAttribute('src') !== active.src && mediaEl.src !== active.src;
+    const failedImg = mediaEl.tagName === 'IMG' && mediaEl.complete === true && mediaEl.naturalWidth === 0;
+    const failedVideo = mediaEl.tagName === 'VIDEO' && Boolean(mediaEl.error);
+    if (srcChanged || failedImg || failedVideo) {
+      if (!srcChanged && (failedImg || failedVideo)) {
+        mediaEl.removeAttribute('src');
+      }
       mediaEl.src = active.src;
       if (mediaEl.tagName === 'VIDEO' && typeof mediaEl.load === 'function') {
         mediaEl.load();
@@ -472,12 +550,18 @@ export function buildWallpaperRuntimeScript({
     }
     mediaEl.style.opacity = String(state.opacity);
     mediaEl.style.filter = state.blur > 0 ? 'blur(' + state.blur + 'px)' : 'none';
+    mediaEl.style.transform = state.blur > 0 ? 'scale(1.03)' : 'none';
 
     if (state.scrimEl) {
-      state.scrimEl.style.background =
-        state.appearance === 'light'
-          ? 'rgba(244, 243, 252, 0.32)'
-          : 'rgba(7, 7, 17, 0.28)';
+      const scrimAlpha = state.opacity >= 0.85 ? 0 : Number(((0.85 - state.opacity) * 0.22).toFixed(3));
+      if (scrimAlpha <= 0) {
+        state.scrimEl.style.background = 'transparent';
+      } else {
+        state.scrimEl.style.background =
+          state.appearance === 'light'
+            ? 'rgba(244, 243, 252, ' + scrimAlpha + ')'
+            : 'rgba(7, 7, 17, ' + scrimAlpha + ')';
+      }
     }
 
     syncVideoPlayback();

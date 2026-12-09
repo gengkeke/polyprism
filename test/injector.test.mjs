@@ -423,6 +423,11 @@ test('inAppUiScript mounts strictly inside Settings Appearance card (no sidebar 
   card.querySelector('[data-pp-boot="on"]').onclick({ stopPropagation() {} });
   assert.equal(sandbox.__POLYPRISM_UI_STATE__.bootEnabled, true);
 
+  assert.ok(card.querySelector('[data-pp-locale="zh-CN"]'));
+  assert.ok(card.querySelector('[data-pp-locale="en"]'));
+  card.querySelector('[data-pp-locale="en"]').onclick({ stopPropagation() {} });
+  assert.equal(sandbox.__POLYPRISM_UI_STATE__.locale, 'en');
+
   // Cleanup removes all Polyprism nodes cleanly
   const cleanupRes = sandbox.__POLYPRISM_REMOVE__();
   assert.equal(cleanupRes.ok, true);

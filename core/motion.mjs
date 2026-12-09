@@ -125,6 +125,7 @@ export function buildMotionCss(theme, level = 'subtle') {
 
   [data-base-ui-portal] [role="dialog"]:not([data-ag-plugin-ui]):not([data-polyprism-ui]),
   [data-base-ui-portal] [role="listbox"]:not([data-ag-plugin-ui]):not([data-polyprism-ui]),
+  [data-base-ui-portal] [role="menu"]:not([data-ag-plugin-ui]):not([data-polyprism-ui]),
   .agy-user-bubble-frame:not([data-ag-plugin-ui]):not([data-polyprism-ui]) {
     animation: polyprism-spring-in 260ms ${springEase};
   }

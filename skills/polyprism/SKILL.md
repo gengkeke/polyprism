@@ -34,6 +34,7 @@ Use this skill when the user wants to inspect Antigravity's theming environment,
    node install.mjs theme wallpaper <off|image|video|custom> [--pack <builtin|gemini|deepseek|claude|codex>] [--file <path>] [--opacity <n>] [--blur <n>] [--dry-run]
    node install.mjs theme boot <on|off|replay> [--pack <builtin|gemini|deepseek|claude|codex>] [--volume <0-1>] [--dry-run]
    node install.mjs theme home <on|off> [--dry-run]
+   node install.mjs theme locale <zh-CN|en> [--dry-run]
    node install.mjs theme motion <off|subtle|expressive> [--dry-run]
    node install.mjs theme import <path-to-vscode-theme.jsonc> [--id <id>] [--save]
    node install.mjs theme compile <id> [--optical <level>] [--backdrop <mode>] [--motion <level>] [--safe-mode]

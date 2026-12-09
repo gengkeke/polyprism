@@ -50,6 +50,7 @@ node install.mjs media fetch gemini         # Optional: fetch Gemini/DeepSeek/Cl
 node install.mjs theme wallpaper video --pack gemini --opacity 0.42
 node install.mjs theme boot on --pack gemini # Optional launch intro with sound + crossfade (or `theme boot replay`)
 node install.mjs theme home on              # Enhanced empty New Chat Home hero & prompt cards
+node install.mjs theme locale zh-CN         # Lossless Chinese UI localization (`zh-CN` | `en`, optional `user/i18n.override.json`)
 node install.mjs theme motion expressive
 node install.mjs theme import ./my-vscode-theme.jsonc --save
 

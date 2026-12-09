@@ -101,7 +101,18 @@ export async function streamMediaFile(req, res, filePath, mime) {
       res.end();
       return;
     }
-    createReadStream(filePath, { start, end }).pipe(res);
+    const stream = createReadStream(filePath, { start, end });
+    stream.on('error', () => {
+      try {
+        res.destroy();
+      } catch {
+        // ignore
+      }
+    });
+    res.on('close', () => {
+      stream.destroy();
+    });
+    stream.pipe(res);
     return;
   }
 
@@ -113,7 +124,18 @@ export async function streamMediaFile(req, res, filePath, mime) {
     res.end();
     return;
   }
-  createReadStream(filePath).pipe(res);
+  const stream = createReadStream(filePath);
+  stream.on('error', () => {
+    try {
+      res.destroy();
+    } catch {
+      // ignore
+    }
+  });
+  res.on('close', () => {
+    stream.destroy();
+  });
+  stream.pipe(res);
 }
 
 /**

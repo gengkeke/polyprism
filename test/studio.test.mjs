@@ -113,6 +113,16 @@ test('createStudioServer rejects non-loopback hosts and serves full Theme Studio
     assert.equal(homeRes.ok, true);
     assert.equal(homeRes.homeEnhance, false);
 
+    const localeRes = await (
+      await fetch(`${studio.url}/api/theme/locale`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ locale: 'en' }),
+      })
+    ).json();
+    assert.equal(localeRes.ok, true);
+    assert.equal(localeRes.locale, 'en');
+
     // 4. Import & save VS Code theme
     const importRes = await (
       await fetch(`${studio.url}/api/theme/import-vscode`, {
