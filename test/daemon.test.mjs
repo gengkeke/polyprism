@@ -9,7 +9,7 @@ import {
   getDaemonStatus,
   stopDaemon,
 } from '../core/daemon.mjs';
-import { getUserPaths, saveConfig } from '../core/state.mjs';
+import { getUserPaths, loadConfig, saveConfig } from '../core/state.mjs';
 
 test('computeStateFingerprint detects config and customCss edits deterministically', async () => {
   const userDir = await mkdtemp(join(tmpdir(), 'polyprism-daemon-fp-'));
@@ -119,6 +119,108 @@ test('getDaemonStatus and stopDaemon handle missing and stale PIDs cleanly', asy
     assert.equal(stopped.stopped, false);
     assert.equal(stopped.staleCleaned, true);
   } finally {
+    await rm(userDir, { recursive: true, force: true });
+  }
+});
+
+test('unified daemon media+config gateway persists safe patches, rejects non-loopback origin, and avoids redundant re-inject', async () => {
+  const userDir = await mkdtemp(join(tmpdir(), 'polyprism-daemon-gw-'));
+  let injectCount = 0;
+  const mockAdapter = {
+    id: 'antigravity',
+    name: 'Antigravity',
+    async detectEnvironment() {
+      return {
+        hostId: 'antigravity',
+        platform: process.platform,
+        userDataDir: userDir,
+        userDataExists: true,
+        executablePath: null,
+        cdpEndpoint: { ok: true, port: 57494, filePath: '' },
+        shortcuts: [],
+        siblingPlugins: [],
+      };
+    },
+    filterTargets: (all) => all,
+  };
+
+  const daemon = createAutoInjectDaemon({
+    userDir,
+    adapter: /** @type {any} */ (mockAdapter),
+    mediaPort: 0,
+    enableMediaServer: true,
+    pollIntervalMs: 60000,
+    listCdpTargets: async () => [
+      { id: 't1', type: 'page', title: 'Main', url: 'https://127.0.0.1/main' },
+    ],
+    onInject: async () => {
+      injectCount += 1;
+    },
+  });
+
+  try {
+    await saveConfig(userDir, { activeTheme: 'ink' });
+    await daemon.start();
+    const baseUrl = daemon.getMediaUrl();
+    assert.ok(baseUrl && baseUrl.startsWith('http://127.0.0.1:'));
+    assert.equal(injectCount, 1);
+
+    // 1. GET /api/config returns current config
+    const getRes = await fetch(`${baseUrl}/api/config`);
+    assert.equal(getRes.status, 200);
+    const getBody = await getRes.json();
+    assert.equal(getBody.ok, true);
+    assert.equal(getBody.config.activeTheme, 'ink');
+
+    // 2. Non-loopback Origin is rejected with 403
+    const badOriginRes = await fetch(`${baseUrl}/api/config/patch`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: 'https://evil.example.com',
+      },
+      body: JSON.stringify({ activeTheme: 'frost' }),
+    });
+    assert.equal(badOriginRes.status, 403);
+
+    // 3. Valid loopback patch persists safe fields, strips disallowed fields, and updates fingerprint
+    const patchRes = await fetch(`${baseUrl}/api/config/patch`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: 'https://127.0.0.1:57783',
+      },
+      body: JSON.stringify({
+        activeTheme: 'frost',
+        followSystem: true,
+        lightTheme: 'caomo',
+        darkTheme: 'youlin',
+        wallpaperScrim: 0.25,
+        wallpaperCustomPath: 'C:\\Windows\\System32\\calc.exe',
+      }),
+    });
+    assert.equal(patchRes.status, 200);
+    const patchBody = await patchRes.json();
+    assert.equal(patchBody.ok, true);
+    assert.equal(patchBody.config.activeTheme, 'frost');
+    assert.equal(patchBody.config.followSystem, true);
+    assert.equal(patchBody.config.lightTheme, 'caomo');
+    assert.equal(patchBody.config.darkTheme, 'youlin');
+    assert.equal(patchBody.config.wallpaperScrim, 0.25);
+    assert.equal(patchBody.config.wallpaperCustomPath, null);
+
+    const diskCfg = (await loadConfig(userDir)).config;
+    assert.equal(diskCfg.activeTheme, 'frost');
+    assert.equal(diskCfg.wallpaperScrim, 0.25);
+    assert.equal(diskCfg.wallpaperCustomPath, null);
+
+    // 4. Next runOnce() skips redundant re-injection of the single initiating window
+    const nextRun = await daemon.runOnce();
+    assert.equal(nextRun.injected, 0);
+    assert.equal(nextRun.skipped, 1);
+    assert.equal(injectCount, 1);
+  } finally {
+    await daemon.stop();
     await rm(userDir, { recursive: true, force: true });
   }
 });

@@ -194,6 +194,19 @@ export function renderStudioHtml() {
             <option value="en">English</option>
           </select>
         </label>
+        <label><input type="checkbox" id="followSystemToggle" /> 跟随系统</label>
+        <label>日间:
+          <select id="lightThemeSelect">
+            <option value="frost">冰霜 (Frost)</option>
+            <option value="caomo">草墨 (Caomo)</option>
+          </select>
+        </label>
+        <label>夜间:
+          <select id="darkThemeSelect">
+            <option value="ink">玄紫 (Ink)</option>
+            <option value="youlin">幽林 (Youlin)</option>
+          </select>
+        </label>
         <label><input type="checkbox" id="safeModeToggle" /> 安全模式</label>
         <button id="verifyBtn">状态检测</button>
         <button id="rollbackBtn">回滚快照</button>
@@ -204,18 +217,6 @@ export function renderStudioHtml() {
     <section>
       <h2>主题配色</h2>
       <div id="themeGrid" class="grid"></div>
-    </section>
-
-    <section>
-      <h2>导入 VS Code 主题 (JSON / JSONC)</h2>
-      <div class="controls" style="margin-bottom:10px;">
-        <input type="text" id="importId" placeholder="可选主题 ID（如 nord）" />
-        <input type="file" id="importFile" accept=".json,.jsonc" />
-        <label><input type="checkbox" id="autoFixCheck" checked /> 自动修复对比度</label>
-        <button id="importBtn" class="primary">导入并保存</button>
-      </div>
-      <textarea id="importJson" placeholder="在此粘贴 VS Code 主题 JSON/JSONC 内容..."></textarea>
-      <div id="importLog" class="log"></div>
     </section>
   </main>
 
@@ -246,6 +247,9 @@ export function renderStudioHtml() {
       $('wallpaperSelect').value = state.config.wallpaperMode || 'off';
       $('bootToggle').checked = Boolean(state.config.bootEnabled);
       $('localeSelect').value = state.config.locale === 'en' ? 'en' : 'zh-CN';
+      $('followSystemToggle').checked = Boolean(state.config.followSystem);
+      $('lightThemeSelect').value = state.config.lightTheme || 'frost';
+      $('darkThemeSelect').value = state.config.darkTheme || 'ink';
       $('safeModeToggle').checked = Boolean(state.config.safeMode);
 
       $('statusBadges').innerHTML = [
@@ -355,6 +359,23 @@ export function renderStudioHtml() {
       }
     };
 
+    const syncSystemPairing = async () => {
+      try {
+        const r = await api('/api/theme/system', {
+          followSystem: $('followSystemToggle').checked,
+          lightTheme: $('lightThemeSelect').value,
+          darkTheme: $('darkThemeSelect').value,
+        });
+        $('actionLog').textContent = JSON.stringify(r, null, 2);
+        await refresh();
+      } catch (e) {
+        $('actionLog').textContent = '错误: ' + e.message;
+      }
+    };
+    $('followSystemToggle').onchange = syncSystemPairing;
+    $('lightThemeSelect').onchange = syncSystemPairing;
+    $('darkThemeSelect').onchange = syncSystemPairing;
+
     $('verifyBtn').onclick = async () => {
       try {
         const r = await api('/api/verify', { safeMode: $('safeModeToggle').checked });
@@ -371,29 +392,6 @@ export function renderStudioHtml() {
         await refresh();
       } catch (e) {
         $('actionLog').textContent = 'Error: ' + e.message;
-      }
-    };
-
-    $('importFile').onchange = (ev) => {
-      const file = ev.target.files && ev.target.files[0];
-      if (!file) return;
-      const reader = new FileReader();
-      reader.onload = () => { $('importJson').value = String(reader.result || ''); };
-      reader.readAsText(file);
-    };
-
-    $('importBtn').onclick = async () => {
-      try {
-        const r = await api('/api/theme/import-vscode', {
-          content: $('importJson').value,
-          id: $('importId').value.trim() || undefined,
-          autoFixContrast: $('autoFixCheck').checked,
-          save: true,
-        });
-        $('importLog').textContent = 'Imported ' + r.theme.id + ' (adjustments: ' + r.adjustments.length + ')';
-        await refresh();
-      } catch (e) {
-        $('importLog').textContent = 'Error: ' + e.message;
       }
     };
 

@@ -30,7 +30,6 @@ import {
   loadHostI18nDictionary,
   normalizeLocale,
 } from '../core/i18n-runtime.mjs';
-import { importVsCodeThemeFile } from '../core/import-vscode.mjs';
 import { injectThemeToSession, removeFromSession, verifySession } from '../core/injector.mjs';
 import { MARKER_END, MARKER_START } from '../core/markers.mjs';
 import {
@@ -39,7 +38,7 @@ import {
   listMediaPacks,
   normalizeMediaPack,
 } from '../core/media-packs.mjs';
-import { ensureMediaServerRunning, stopMediaServer } from '../core/media-server.mjs';
+import { ensureMediaServerRunning, getMediaServerStatus, stopMediaServer } from '../core/media-server.mjs';
 import { MOTION_LEVELS, normalizeMotionLevel, resolveConfigMotionLevel } from '../core/motion.mjs';
 import { OPTICAL_MODES, normalizeOpticalMode, resolveConfigOpticalMode } from '../core/optical.mjs';
 import { auditThemeContrast, validateTheme } from '../core/schema.mjs';
@@ -62,6 +61,7 @@ import {
   buildWallpaperRuntimeScript,
   clampWallpaperBlur,
   clampWallpaperOpacity,
+  clampWallpaperScrim,
   loadWallpaperMediaPayload,
   normalizeWallpaperMode,
   resolveConfigWallpaper,
@@ -141,6 +141,9 @@ async function buildRuntimeExtras({
   allowMediaServer = true,
   homeEnhance = true,
   locale = 'zh-CN',
+  followSystem = false,
+  lightTheme = 'frost',
+  darkTheme = 'ink',
   safeMode = false,
   rootDir = DEFAULT_ROOT_DIR,
   userDir,
@@ -160,7 +163,7 @@ async function buildRuntimeExtras({
 
   const normalizedLocale = normalizeLocale(locale);
 
-  const wp = wallpaper ?? { mode: 'off', pack: 'builtin', customPath: null, opacity: 0.72, blur: 0 };
+  const wp = wallpaper ?? { mode: 'off', pack: 'builtin', customPath: null, opacity: 0.72, blur: 0, scrim: 0 };
   const packs = await listMediaPacks({ userDir, rootDir });
   const needsMediaServer =
     allowMediaServer &&
@@ -168,10 +171,15 @@ async function buildRuntimeExtras({
       Boolean(bootEnabled));
 
   let mediaBaseUrl = null;
-  if (needsMediaServer) {
-    const srv = await ensureMediaServerRunning({ userDir, rootDir });
-    if (srv.running && srv.url) {
-      mediaBaseUrl = srv.url;
+  if (allowMediaServer) {
+    const existingMedia = await getMediaServerStatus(userDir, { fallbackStudio: false });
+    if (existingMedia.running && existingMedia.url) {
+      mediaBaseUrl = existingMedia.url;
+    } else if (needsMediaServer) {
+      const srv = await ensureMediaServerRunning({ userDir, rootDir });
+      if (srv.running && srv.url) {
+        mediaBaseUrl = srv.url;
+      }
     }
   }
   const packMedia = buildPackMediaUrls(packs, mediaBaseUrl);
@@ -207,10 +215,15 @@ async function buildRuntimeExtras({
       packMedia,
       wallpaperOpacity: wp.opacity,
       wallpaperBlur: wp.blur,
+      wallpaperScrim: wp.scrim,
       bootEnabled: Boolean(bootEnabled),
       bootVolume: clampBootVolume(bootVolume),
       homeEnhance,
       locale: normalizedLocale,
+      followSystem: Boolean(followSystem),
+      lightTheme: typeof lightTheme === 'string' && lightTheme ? lightTheme : 'frost',
+      darkTheme: typeof darkTheme === 'string' && darkTheme ? darkTheme : 'ink',
+      apiUrl: mediaBaseUrl || undefined,
     });
   }
 
@@ -240,6 +253,7 @@ async function buildRuntimeExtras({
     pack: wp.pack,
     opacity: wp.opacity,
     blur: wp.blur,
+    scrim: wp.scrim,
     appearance: theme.appearance,
     packMedia,
     customMediaUrl: mediaBaseUrl && wp.customPath ? `${mediaBaseUrl}/media/custom` : null,
@@ -284,6 +298,9 @@ async function injectCompiledLive({
   bootVolume,
   homeEnhance,
   locale,
+  followSystem,
+  lightTheme,
+  darkTheme,
   safeMode = false,
   yieldOnNativeAppearanceChange = true,
   rootDir = DEFAULT_ROOT_DIR,
@@ -295,12 +312,18 @@ async function injectCompiledLive({
   let effectiveBoot = bootEnabled;
   let effectiveBootVol = bootVolume;
   let effectiveLocale = locale;
+  let effectiveFollowSystem = followSystem;
+  let effectiveLightTheme = lightTheme;
+  let effectiveDarkTheme = darkTheme;
   if (
     effectiveWp === undefined ||
     effectiveHome === undefined ||
     effectiveBoot === undefined ||
     effectiveBootVol === undefined ||
-    effectiveLocale === undefined
+    effectiveLocale === undefined ||
+    effectiveFollowSystem === undefined ||
+    effectiveLightTheme === undefined ||
+    effectiveDarkTheme === undefined
   ) {
     const { config: cur } = await loadConfig(userDir);
     if (effectiveWp === undefined) effectiveWp = resolveConfigWallpaper(cur);
@@ -308,6 +331,9 @@ async function injectCompiledLive({
     if (effectiveBoot === undefined) effectiveBoot = Boolean(cur.bootEnabled);
     if (effectiveBootVol === undefined) effectiveBootVol = clampBootVolume(cur.bootVolume ?? 0.8);
     if (effectiveLocale === undefined) effectiveLocale = normalizeLocale(cur.locale);
+    if (effectiveFollowSystem === undefined) effectiveFollowSystem = Boolean(cur.followSystem);
+    if (effectiveLightTheme === undefined) effectiveLightTheme = cur.lightTheme || 'frost';
+    if (effectiveDarkTheme === undefined) effectiveDarkTheme = cur.darkTheme || 'ink';
   }
 
   const extras = await buildRuntimeExtras({
@@ -322,6 +348,9 @@ async function injectCompiledLive({
     allowMediaServer: true,
     homeEnhance: effectiveHome,
     locale: effectiveLocale,
+    followSystem: effectiveFollowSystem,
+    lightTheme: effectiveLightTheme,
+    darkTheme: effectiveDarkTheme,
     safeMode,
     rootDir,
     userDir,
@@ -420,6 +449,7 @@ export async function runInstall({
   wallpaperCustomPath = null,
   wallpaperOpacity = 0.72,
   wallpaperBlur = 0,
+  wallpaperScrim = 0,
   bootEnabled = false,
   bootVolume = 0.8,
   homeEnhance = true,
@@ -442,6 +472,7 @@ export async function runInstall({
   const normalizedWpPack = normalizeMediaPack(wallpaperPack);
   const clampedOpacity = clampWallpaperOpacity(wallpaperOpacity);
   const clampedBlur = clampWallpaperBlur(wallpaperBlur);
+  const clampedScrim = clampWallpaperScrim(wallpaperScrim);
   const effectiveBoot = Boolean(bootEnabled);
   const clampedBootVol = clampBootVolume(bootVolume);
   const effectiveHome = Boolean(homeEnhance);
@@ -476,6 +507,7 @@ export async function runInstall({
       wallpaperCustomPath: wallpaperCustomPath || null,
       wallpaperOpacity: clampedOpacity,
       wallpaperBlur: clampedBlur,
+      wallpaperScrim: clampedScrim,
       bootEnabled: effectiveBoot,
       bootVolume: clampedBootVol,
       homeEnhance: effectiveHome,
@@ -509,6 +541,7 @@ export async function runInstall({
         customPath: wallpaperCustomPath || null,
         opacity: clampedOpacity,
         blur: clampedBlur,
+        scrim: clampedScrim,
       },
       bootEnabled: effectiveBoot,
       bootVolume: clampedBootVol,
@@ -928,6 +961,7 @@ export async function runThemeWallpaper({
   filePath,
   opacity,
   blur,
+  scrim,
   noInject = false,
   dryRun = false,
   userDir,
@@ -949,6 +983,7 @@ export async function runThemeWallpaper({
   const nextPack = pack !== undefined ? normalizeMediaPack(pack) : curWp.pack;
   const nextOpacity = opacity !== undefined ? clampWallpaperOpacity(opacity) : curWp.opacity;
   const nextBlur = blur !== undefined ? clampWallpaperBlur(blur) : curWp.blur;
+  const nextScrim = scrim !== undefined ? clampWallpaperScrim(scrim) : curWp.scrim;
   if (nextMode === 'custom' && !nextCustomPath) {
     throw new Error('Custom wallpaper mode requires a valid file path (--file <path>).');
   }
@@ -977,6 +1012,7 @@ export async function runThemeWallpaper({
       wallpaperCustomPath: nextCustomPath,
       wallpaperOpacity: nextOpacity,
       wallpaperBlur: nextBlur,
+      wallpaperScrim: nextScrim,
     });
     await syncCustomCss(resolvedUserDir, compiled.mainCss);
   }
@@ -994,6 +1030,7 @@ export async function runThemeWallpaper({
         customPath: nextCustomPath,
         opacity: nextOpacity,
         blur: nextBlur,
+        scrim: nextScrim,
       },
       safeMode: Boolean(current.safeMode),
       yieldOnNativeAppearanceChange: current.yieldOnNativeAppearanceChange,
@@ -1016,6 +1053,7 @@ export async function runThemeWallpaper({
     wallpaperCustomPath: nextCustomPath,
     wallpaperOpacity: nextOpacity,
     wallpaperBlur: nextBlur,
+    wallpaperScrim: nextScrim,
     injectionStatus,
     liveTargets,
   };
@@ -1251,24 +1289,96 @@ export async function runThemeLocale({
 }
 
 /**
- * Import a VS Code JSON/JSONC theme file with optional WCAG auto-fix and save into `user/themes/`.
+ * Configure day/night system auto-pairing (`followSystem`, `lightTheme`, `darkTheme`),
+ * validating both themes, persisting config, and live-injecting if reachable.
  */
-export async function runThemeImport({
-  filePath,
-  id,
-  name,
-  autoFixContrast = true,
-  save = false,
+export async function runThemeSystem({
+  followSystem,
+  lightTheme,
+  darkTheme,
+  noInject = false,
+  dryRun = false,
   userDir,
-}) {
+  rootDir = DEFAULT_ROOT_DIR,
+  adapter = antigravityAdapter,
+} = {}) {
   const resolvedUserDir = userDir ? resolve(userDir) : getUserPaths().userDir;
-  return importVsCodeThemeFile(filePath, {
-    id,
-    name,
-    autoFixContrast,
-    save,
+  const { config: current } = await loadConfig(resolvedUserDir);
+
+  const nextFollowSystem =
+    followSystem !== undefined ? Boolean(followSystem) : Boolean(current.followSystem);
+  const nextLightTheme = lightTheme !== undefined ? String(lightTheme) : (current.lightTheme || 'frost');
+  const nextDarkTheme = darkTheme !== undefined ? String(darkTheme) : (current.darkTheme || 'ink');
+
+  const [{ theme: lt }, { theme: dt }] = await Promise.all([
+    loadThemeById(nextLightTheme, { rootDir, userDir: resolvedUserDir }),
+    loadThemeById(nextDarkTheme, { rootDir, userDir: resolvedUserDir }),
+  ]);
+  if (lt.appearance !== 'light') {
+    throw new Error(`lightTheme "${nextLightTheme}" must have appearance "light" (got "${lt.appearance}").`);
+  }
+  if (dt.appearance !== 'dark') {
+    throw new Error(`darkTheme "${nextDarkTheme}" must have appearance "dark" (got "${dt.appearance}").`);
+  }
+
+  const activeTheme = current.activeTheme || 'ink';
+  const motionLevel = resolveConfigMotionLevel(current);
+  const opticalMode = resolveConfigOpticalMode(current);
+  const backdropMode = resolveConfigBackdropMode(current);
+  const beamMode = resolveConfigBeamMode(current);
+
+  const { theme, compiled } = await compileValidatedTheme({
+    themeId: activeTheme,
+    safeMode: Boolean(current.safeMode),
+    motionLevel,
+    opticalMode,
+    backdropMode,
+    rootDir,
     userDir: resolvedUserDir,
+    adapter,
   });
+
+  if (!dryRun) {
+    await saveConfig(resolvedUserDir, {
+      followSystem: nextFollowSystem,
+      lightTheme: nextLightTheme,
+      darkTheme: nextDarkTheme,
+    });
+    await syncCustomCss(resolvedUserDir, compiled.mainCss);
+  }
+
+  let injectionStatus = dryRun ? 'dry_run' : noInject ? 'skipped' : 'offline';
+  let liveTargets = [];
+  if (!dryRun && !noInject) {
+    const cdpRes = await injectCompiledLive({
+      theme,
+      compiled,
+      beamMode,
+      followSystem: nextFollowSystem,
+      lightTheme: nextLightTheme,
+      darkTheme: nextDarkTheme,
+      safeMode: Boolean(current.safeMode),
+      yieldOnNativeAppearanceChange: current.yieldOnNativeAppearanceChange,
+      rootDir,
+      userDir: resolvedUserDir,
+      adapter,
+    });
+    liveTargets = cdpRes.targets;
+    if (cdpRes.available && cdpRes.targets.some((t) => t.ok)) {
+      injectionStatus = 'injected';
+    }
+  }
+
+  return {
+    ok: true,
+    dryRun,
+    activeTheme: compiled.themeId,
+    followSystem: nextFollowSystem,
+    lightTheme: nextLightTheme,
+    darkTheme: nextDarkTheme,
+    injectionStatus,
+    liveTargets,
+  };
 }
 
 /**

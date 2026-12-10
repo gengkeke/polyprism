@@ -9,6 +9,7 @@ import {
   buildWallpaperRuntimeScript,
   clampWallpaperBlur,
   clampWallpaperOpacity,
+  clampWallpaperScrim,
   detectMediaMime,
   loadWallpaperMediaPayload,
   normalizeWallpaperMode,
@@ -216,6 +217,9 @@ test('loadWallpaperMediaPayload reads bundled MIT assets and custom media safely
     assert.equal(clampWallpaperOpacity(5), 1);
     assert.equal(clampWallpaperOpacity(0.01), 0.1);
     assert.equal(clampWallpaperBlur(99), 24);
+    assert.equal(clampWallpaperScrim(2), 0.85);
+    assert.equal(clampWallpaperScrim(-1), 0);
+    assert.equal(clampWallpaperScrim(0.35), 0.35);
     assert.deepEqual(detectMediaMime('clip.webm'), { kind: 'video', mime: 'video/webm' });
   } finally {
     await rm(dir, { recursive: true, force: true });
@@ -261,6 +265,16 @@ test('wallpaper runtime mounts image/video, pauses on hidden tab, accepts custom
   assert.ok(wpStyleAt100.includes('backdrop-filter: none !important;'));
   assert.ok(wpStyleAt100.includes('[data-testid="changed-files-card"]'));
   assert.ok(wpStyleAt100.includes('[data-testid="conversation-view"] div.pointer-events-none.absolute.bottom-0'));
+  assert.ok(wpStyleAt100.includes('html[data-polyprism-wallpaper="active"] .surface-composer'));
+  assert.ok(wpStyleAt100.includes('text-shadow: 0 1px 2px rgba(0, 0, 0, 0.55);'));
+
+  // Independent conversation scrim slider overrides contentVeilPct live
+  assert.equal(sandbox.__POLYPRISM_WALLPAPER__.state.scrim, 0);
+  sandbox.__POLYPRISM_WALLPAPER__.update({ scrim: 0.35 });
+  assert.equal(sandbox.__POLYPRISM_WALLPAPER__.state.scrim, 0.35);
+  const wpStyleWithScrim = document.getElementById('polyprism-wallpaper-styles')?.textContent || '';
+  assert.ok(wpStyleWithScrim.includes('35%, transparent)'));
+  sandbox.__POLYPRISM_WALLPAPER__.update({ scrim: 0 });
 
   // Tuning opacity & blur
   sandbox.__POLYPRISM_WALLPAPER__.update({ opacity: 0.45, blur: 6 });

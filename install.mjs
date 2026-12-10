@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Polyprism CLI (Phase 2: full lifecycle, motion system, VS Code importer, cross-platform launchers, and Studio).
+ * Polyprism CLI (Phase 2: full lifecycle, motion system, cross-platform launchers, and Studio).
  * @module install
  */
 
@@ -35,10 +35,10 @@ import {
   runThemeBeam,
   runThemeBoot,
   runThemeHome,
-  runThemeImport,
   runThemeLocale,
   runThemeMotion,
   runThemeOptical,
+  runThemeSystem,
   runThemeUse,
   runThemeWallpaper,
   runUninstall,
@@ -73,7 +73,7 @@ function printHelp() {
 Usage:
   node install.mjs doctor
   node install.mjs probe [--smoke-test]
-  node install.mjs install [--theme <id>] [--optical <prism|solid>] [--backdrop <off|gemini|aurora|starfield|waves>] [--beam <always|active|off>] [--motion <off|subtle|expressive>] [--wallpaper <off|image|video|custom>] [--wallpaper-pack <builtin|gemini|deepseek|claude|codex>] [--wallpaper-file <path>] [--wallpaper-opacity <n>] [--wallpaper-blur <n>] [--boot <on|off>] [--boot-volume <0-1>] [--home <on|off>] [--locale <zh-CN|en>] [--safe-mode] [--no-launcher] [--include-ide] [--no-inject] [--dry-run]
+  node install.mjs install [--theme <id>] [--optical <prism|solid>] [--backdrop <off|gemini|aurora|starfield|waves>] [--beam <always|active|off>] [--motion <off|subtle|expressive>] [--wallpaper <off|image|video|custom>] [--wallpaper-pack <builtin|gemini|deepseek|claude|codex>] [--wallpaper-file <path>] [--wallpaper-opacity <n>] [--wallpaper-blur <n>] [--wallpaper-scrim <n>] [--boot <on|off>] [--boot-volume <0-1>] [--home <on|off>] [--locale <zh-CN|en>] [--safe-mode] [--no-launcher] [--include-ide] [--no-inject] [--dry-run]
   node install.mjs verify [--safe-mode] [--offline]
   node install.mjs relaunch [--dry-run]
   node install.mjs upgrade [--no-inject] [--dry-run]
@@ -92,11 +92,11 @@ Usage:
   node install.mjs theme backdrop <off|gemini|aurora|starfield|waves> [--no-inject] [--dry-run]
   node install.mjs theme beam <always|active|off> [--no-inject] [--dry-run]
   node install.mjs theme motion <off|subtle|expressive> [--no-inject] [--dry-run]
-  node install.mjs theme wallpaper <off|image|video|custom> [--pack <builtin|gemini|deepseek|claude|codex>] [--file <path>] [--opacity <0.10-1>] [--blur <0-24>] [--no-inject] [--dry-run]
+  node install.mjs theme wallpaper <off|image|video|custom> [--pack <builtin|gemini|deepseek|claude|codex>] [--file <path>] [--opacity <0.10-1>] [--blur <0-24>] [--scrim <0-0.85>] [--no-inject] [--dry-run]
   node install.mjs theme boot <on|off|replay> [--pack <builtin|gemini|deepseek|claude|codex>] [--volume <0-1>] [--no-inject] [--dry-run]
   node install.mjs theme home <on|off> [--no-inject] [--dry-run]
   node install.mjs theme locale <zh-CN|en> [--no-inject] [--dry-run]
-  node install.mjs theme import <file> [--id <id>] [--name <name>] [--save] [--no-auto-fix]
+  node install.mjs theme system <on|off> [--light <id>] [--dark <id>] [--no-inject] [--dry-run]
 `);
 }
 
@@ -209,6 +209,8 @@ async function cmdInstall(args) {
   const wallpaperOpacity = wallpaperOpacityRaw !== undefined ? Number(wallpaperOpacityRaw) : 0.72;
   const wallpaperBlurRaw = getFlagValue(args, '--wallpaper-blur');
   const wallpaperBlur = wallpaperBlurRaw !== undefined ? Number(wallpaperBlurRaw) : 0;
+  const wallpaperScrimRaw = getFlagValue(args, '--wallpaper-scrim');
+  const wallpaperScrim = wallpaperScrimRaw !== undefined ? Number(wallpaperScrimRaw) : 0;
   const bootRaw = getFlagValue(args, '--boot');
   const bootEnabled = bootRaw ? bootRaw.toLowerCase() === 'on' || bootRaw.toLowerCase() === 'true' : false;
   const bootVolRaw = getFlagValue(args, '--boot-volume');
@@ -233,6 +235,7 @@ async function cmdInstall(args) {
     wallpaperCustomPath,
     wallpaperOpacity,
     wallpaperBlur,
+    wallpaperScrim,
     bootEnabled,
     bootVolume,
     homeEnhance,
@@ -594,20 +597,22 @@ async function cmdTheme(args) {
     const filePath = getFlagValue(args, '--file');
     const opacityRaw = getFlagValue(args, '--opacity');
     const blurRaw = getFlagValue(args, '--blur');
+    const scrimRaw = getFlagValue(args, '--scrim');
     const opacity = opacityRaw !== undefined ? Number(opacityRaw) : undefined;
     const blur = blurRaw !== undefined ? Number(blurRaw) : undefined;
+    const scrim = scrimRaw !== undefined ? Number(scrimRaw) : undefined;
     if (!mode || mode.startsWith('--')) {
-      console.error('Usage: node install.mjs theme wallpaper <off|image|video|custom> [--pack <id>] [--file <path>] [--opacity <n>] [--blur <n>] [--no-inject] [--dry-run]');
+      console.error('Usage: node install.mjs theme wallpaper <off|image|video|custom> [--pack <id>] [--file <path>] [--opacity <n>] [--blur <n>] [--scrim <n>] [--no-inject] [--dry-run]');
       process.exitCode = 1;
       return;
     }
     const noInject = args.includes('--no-inject');
     const dryRun = args.includes('--dry-run');
-    const res = await runThemeWallpaper({ mode, pack, filePath, opacity, blur, noInject, dryRun });
+    const res = await runThemeWallpaper({ mode, pack, filePath, opacity, blur, scrim, noInject, dryRun });
     console.log(`=== Polyprism Wallpaper${dryRun ? ' (dry-run)' : ''} ===`);
     console.log(`Active Theme  : ${res.activeTheme}`);
     console.log(`Wallpaper     : ${res.wallpaperMode} [pack: ${res.wallpaperPack}]${res.wallpaperCustomPath ? ` (${res.wallpaperCustomPath})` : ''}`);
-    console.log(`Opacity/Blur  : ${res.wallpaperOpacity} / ${res.wallpaperBlur}px`);
+    console.log(`Opacity/Blur  : ${res.wallpaperOpacity} / ${res.wallpaperBlur}px / scrim ${res.wallpaperScrim}`);
     console.log(`Injection     : ${res.injectionStatus}`);
     return;
   }
@@ -669,31 +674,25 @@ async function cmdTheme(args) {
     return;
   }
 
-  if (sub === 'import') {
-    const filePath = args[1];
-    if (!filePath || filePath.startsWith('--')) {
-      console.error('Usage: node install.mjs theme import <file> [--id <id>] [--name <name>] [--save] [--no-auto-fix]');
+  if (sub === 'system') {
+    const raw = args[1];
+    const normalized = raw && !raw.startsWith('--') ? raw.trim().toLowerCase() : undefined;
+    if (normalized !== undefined && !['on', 'off', 'true', 'false'].includes(normalized)) {
+      console.error(`Invalid system flag "${raw}". Use on or off.`);
       process.exitCode = 1;
       return;
     }
-    const id = getFlagValue(args, '--id');
-    const name = getFlagValue(args, '--name');
-    const save = args.includes('--save');
-    const autoFixContrast = !args.includes('--no-auto-fix');
-    const res = await runThemeImport({ filePath, id, name, save, autoFixContrast });
-
-    console.log('=== Polyprism VS Code Theme Import ===');
-    console.log(`Source        : ${res.sourcePath}`);
-    console.log(`Theme ID      : ${res.theme.id} (${res.theme.appearance})`);
-    console.log(`WCAG AA       : ${res.wcag.ok ? 'PASS' : 'FAIL'}`);
-    console.log(`Mapped Keys   : ${res.mappedVsCodeKeys.length}`);
-    console.log(`Adjustments   : ${res.adjustments.length}`);
-    for (const adj of res.adjustments) {
-      console.log(`  - ${adj.token}: ${adj.from} -> ${adj.to} (${adj.reason})`);
-    }
-    if (res.savedPath) {
-      console.log(`Saved To      : ${res.savedPath}`);
-    }
+    const followSystem = normalized !== undefined ? (normalized === 'on' || normalized === 'true') : undefined;
+    const lightTheme = getFlagValue(args, '--light');
+    const darkTheme = getFlagValue(args, '--dark');
+    const noInject = args.includes('--no-inject');
+    const dryRun = args.includes('--dry-run');
+    const res = await runThemeSystem({ followSystem, lightTheme, darkTheme, noInject, dryRun });
+    console.log(`=== Polyprism Day/Night Pairing${dryRun ? ' (dry-run)' : ''} ===`);
+    console.log(`Follow System : ${res.followSystem ? 'on' : 'off'}`);
+    console.log(`Light Theme   : ${res.lightTheme}`);
+    console.log(`Dark Theme    : ${res.darkTheme}`);
+    console.log(`Injection     : ${res.injectionStatus}`);
     return;
   }
 

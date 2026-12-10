@@ -39,7 +39,7 @@ node install.mjs install --theme ink --optical prism --backdrop gemini --beam al
 # If Antigravity was launched without CDP debugging, relaunch with --remote-debugging-port=0
 node install.mjs relaunch
 
-# 3. Switch themes, dynamic backdrop / composer beam / motion modes, or import any VS Code theme
+# 3. Switch themes, dynamic backdrop / composer beam / motion modes
 node install.mjs theme list
 node install.mjs theme check
 node install.mjs theme use youlin
@@ -52,7 +52,6 @@ node install.mjs theme boot on --pack gemini # Optional launch intro with sound 
 node install.mjs theme home on              # Enhanced empty New Chat Home hero & prompt cards
 node install.mjs theme locale zh-CN         # Lossless Chinese UI localization (`zh-CN` | `en`, optional `user/i18n.override.json`)
 node install.mjs theme motion expressive
-node install.mjs theme import ./my-vscode-theme.jsonc --save
 
 # 4. Run optional background auto-reconnect daemon or Theme Studio (with live file watcher)
 node install.mjs daemon start

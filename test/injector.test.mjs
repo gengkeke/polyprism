@@ -435,3 +435,79 @@ test('inAppUiScript mounts strictly inside Settings Appearance card (no sidebar 
   assert.equal(document.getElementById('polyprism-theme'), null);
   assert.equal(document.getElementById('polyprism-ui-styles'), null);
 });
+
+test('day/night followSystem auto-pairing swaps lightTheme and darkTheme on native appearance change without yielding', async () => {
+  const { sandbox, document, body, MockElement } = createMockDomSandbox();
+
+  const settingsModal = new MockElement('div');
+  settingsModal.className = 'settings-modal-container';
+  const agyCard = new MockElement('div');
+  agyCard.className = 'agy-card';
+  const toggleGroup = new MockElement('div');
+  toggleGroup.setAttribute('data-slot', 'toggle-group');
+  for (const label of ['System', 'Light', 'Dark']) {
+    const b = new MockElement('button');
+    b.setAttribute('aria-label', label);
+    toggleGroup.appendChild(b);
+  }
+  agyCard.appendChild(toggleGroup);
+  settingsModal.appendChild(agyCard);
+  body.appendChild(settingsModal);
+
+  const ink = JSON.parse(await readFile(join(ROOT_DIR, 'themes', 'ink.json'), 'utf8'));
+  const youlin = JSON.parse(await readFile(join(ROOT_DIR, 'themes', 'youlin.json'), 'utf8'));
+  const caomo = JSON.parse(await readFile(join(ROOT_DIR, 'themes', 'caomo.json'), 'utf8'));
+  const frost = JSON.parse(await readFile(join(ROOT_DIR, 'themes', 'frost.json'), 'utf8'));
+  const tokenMap = JSON.parse(await readFile(join(ROOT_DIR, 'hosts', 'antigravity', 'tokens.json'), 'utf8'));
+  const catalog = buildThemeCatalog({ themes: [ink, youlin, caomo, frost], tokenMap, patchesCss: '' });
+  const compiled = compileTheme({ theme: frost, tokenMap, opticalMode: 'prism', backdropMode: 'gemini', motionLevel: 'subtle' });
+
+  const inAppUiScript = buildInAppUiScript({
+    catalog,
+    activeThemeId: 'frost',
+    followSystem: false,
+    lightTheme: 'frost',
+    darkTheme: 'ink',
+  });
+
+  const bootstrap = buildAntiFoucBootstrapScript({
+    themeId: 'frost',
+    antiFoucBg: compiled.antiFoucBg,
+    mainCss: compiled.mainCss,
+    shadowCss: compiled.shadowCss,
+    appearance: compiled.appearance,
+    yieldOnNativeAppearanceChange: true,
+    inAppUiScript,
+  });
+
+  vm.runInNewContext(bootstrap, sandbox);
+
+  const card = agyCard.querySelector('[data-polyprism-settings-card="true"]');
+  assert.ok(card);
+  assert.equal(card.querySelector('[data-pp-light-theme]'), null);
+
+  // Enable followSystem -> mounts day/night selectors
+  card.querySelector('[data-pp-follow-system="on"]').onclick({ stopPropagation() {} });
+  assert.equal(sandbox.__POLYPRISM_UI_STATE__.followSystem, true);
+  assert.ok(card.querySelector('[data-pp-light-theme="caomo"]'));
+  assert.ok(card.querySelector('[data-pp-dark-theme="youlin"]'));
+
+  // Pick caomo (day) and youlin (night)
+  card.querySelector('[data-pp-light-theme="caomo"]').onclick({ stopPropagation() {} });
+  assert.equal(sandbox.__POLYPRISM_UI_STATE__.lightTheme, 'caomo');
+  assert.equal(sandbox.__POLYPRISM_UI_STATE__.themeId, 'caomo');
+  card.querySelector('[data-pp-dark-theme="youlin"]').onclick({ stopPropagation() {} });
+  assert.equal(sandbox.__POLYPRISM_UI_STATE__.darkTheme, 'youlin');
+
+  // Switch body class to dark -> auto-switches to youlin WITHOUT yielding
+  body.className = 'theme-standalone theme-dark';
+  assert.equal(sandbox.__POLYPRISM_STATE__.yielded, false);
+  assert.equal(sandbox.__POLYPRISM_UI_STATE__.themeId, 'youlin');
+  assert.equal(document.getElementById('polyprism-theme').getAttribute('data-polyprism-theme'), 'youlin');
+
+  // Switch body class back to light -> auto-switches to caomo WITHOUT yielding
+  body.className = 'theme-standalone theme-light';
+  assert.equal(sandbox.__POLYPRISM_STATE__.yielded, false);
+  assert.equal(sandbox.__POLYPRISM_UI_STATE__.themeId, 'caomo');
+  assert.equal(document.getElementById('polyprism-theme').getAttribute('data-polyprism-theme'), 'caomo');
+});

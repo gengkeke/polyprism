@@ -21,6 +21,34 @@ pre:not([data-ag-plugin-ui] pre):not([data-polyprism-ui] pre) {
   border-radius: var(--radius-md, var(--polyprism-geometry-radius-md));
 }
 
+[data-testid="conversation-view"] p:not([data-polyprism-ui]):not([data-ag-plugin-ui]),
+[data-testid="conversation-view"] li:not([data-polyprism-ui]):not([data-ag-plugin-ui]) {
+  line-height: 1.62;
+}
+
+[data-testid="conversation-view"] a[href]:not([data-polyprism-ui]):not([data-ag-plugin-ui]) {
+  text-underline-offset: 3px;
+  transition: color 140ms ease, opacity 140ms ease;
+}
+
+[data-testid="conversation-view"] hr:not([data-polyprism-ui]):not([data-ag-plugin-ui]) {
+  border: none;
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    color-mix(in srgb, var(--polyprism-palette-border-default) 72%, transparent) 20%,
+    color-mix(in srgb, var(--polyprism-palette-border-default) 72%, transparent) 80%,
+    transparent 100%
+  );
+}
+
+[data-testid="conversation-view"] th:not([data-polyprism-ui]):not([data-ag-plugin-ui]),
+[data-testid="conversation-view"] td:not([data-polyprism-ui]):not([data-ag-plugin-ui]) {
+  padding: 7px 11px;
+  text-align: left;
+}
+
 ::selection {
   background-color: color-mix(in srgb, var(--polyprism-palette-accent-primary) 28%, transparent);
   color: var(--polyprism-palette-text-primary);

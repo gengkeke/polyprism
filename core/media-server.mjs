@@ -11,9 +11,22 @@ import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { dirname, extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { DOWNLOADABLE_PACK_IDS, getPacksDir } from './media-packs.mjs';
-import { ensureUserDirs, getUserPaths, loadConfig } from './state.mjs';
-import { detectMediaMime } from './wallpaper-runtime.mjs';
+import { normalizeBackdropMode } from './backdrop.mjs';
+import { normalizeBeamMode } from './beam-runtime.mjs';
+import { clampBootVolume } from './boot-runtime.mjs';
+import { normalizeLocale } from './i18n-runtime.mjs';
+import { DOWNLOADABLE_PACK_IDS, getPacksDir, normalizeMediaPack } from './media-packs.mjs';
+import { normalizeMotionLevel } from './motion.mjs';
+import { normalizeOpticalMode } from './optical.mjs';
+import { ensureUserDirs, getUserPaths, loadConfig, saveConfig } from './state.mjs';
+import { loadAllThemes } from './themes.mjs';
+import {
+  clampWallpaperBlur,
+  clampWallpaperOpacity,
+  clampWallpaperScrim,
+  detectMediaMime,
+  normalizeWallpaperMode,
+} from './wallpaper-runtime.mjs';
 
 const DEFAULT_ROOT_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 export const DEFAULT_MEDIA_PORT = 47120;
@@ -21,6 +34,7 @@ export const STUDIO_MEDIA_PORT = 47119;
 
 const ALLOWED_PACK_FILES = new Set(['preview.jpg', 'loop.mp4', 'intro.mp4']);
 const ALLOWED_BUILTIN_FILES = new Set(['starry-purple.jpg', 'forest-rain.mp4']);
+const MAX_CONFIG_BODY_BYTES = 16 * 1024;
 
 const EXT_TO_MIME = Object.freeze({
   '.jpg': 'image/jpeg',
@@ -32,11 +46,125 @@ const EXT_TO_MIME = Object.freeze({
   '.webm': 'video/webm',
 });
 
-function sendJson(res, statusCode, payload) {
+function isAllowedLoopbackHostHeader(hostHeader) {
+  if (typeof hostHeader !== 'string' || !hostHeader.trim()) return true;
+  const raw = hostHeader.trim().toLowerCase();
+  return /^(?:127\.0\.0\.1|localhost|\[::1\])(?::\d{1,5})?$/.test(raw);
+}
+
+function isAllowedLoopbackOrigin(originHeader) {
+  if (originHeader === undefined || originHeader === null || originHeader === '') return true;
+  if (typeof originHeader !== 'string') return false;
+  const raw = originHeader.trim();
+  if (!raw || raw === 'null') return true;
+  if (/^(?:vscode-file|file):\/\//i.test(raw)) return true;
+  return /^https?:\/\/(?:127\.0\.0\.1|localhost|\[::1\])(?::\d{1,5})?$/i.test(raw);
+}
+
+function resolveCorsOrigin(req) {
+  const origin = typeof req.headers?.origin === 'string' ? req.headers.origin.trim() : '';
+  if (!origin) return '*';
+  return isAllowedLoopbackOrigin(origin) ? origin : '*';
+}
+
+async function readSmallJsonBody(req, maxBytes = MAX_CONFIG_BODY_BYTES) {
+  const chunks = [];
+  let total = 0;
+  for await (const chunk of req) {
+    total += chunk.length;
+    if (total > maxBytes) {
+      throw Object.assign(new Error('Request body too large'), { statusCode: 413 });
+    }
+    chunks.push(chunk);
+  }
+  const raw = Buffer.concat(chunks).toString('utf8').trim();
+  if (!raw) return {};
+  try {
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+  } catch {
+    throw Object.assign(new Error('Invalid JSON body'), { statusCode: 400 });
+  }
+}
+
+/**
+ * Sanitize an incoming appearance config patch from the browser settings card.
+ * Rejects filesystem path keys (such as `wallpaperCustomPath`) and validates enums/ranges.
+ * @param {Record<string, any>} body
+ * @param {Set<string>} validThemeIds
+ * @param {Record<string, any>} [currentConfig]
+ * @returns {Record<string, any>}
+ */
+export function sanitizeConfigPatch(body, validThemeIds, currentConfig = {}) {
+  /** @type {Record<string, any>} */
+  const patch = {};
+  if (!body || typeof body !== 'object') return patch;
+
+  if (typeof body.activeTheme === 'string' && validThemeIds.has(body.activeTheme)) {
+    patch.activeTheme = body.activeTheme;
+  }
+  if (typeof body.followSystem === 'boolean') {
+    patch.followSystem = body.followSystem;
+  }
+  if (typeof body.lightTheme === 'string' && validThemeIds.has(body.lightTheme)) {
+    patch.lightTheme = body.lightTheme;
+  }
+  if (typeof body.darkTheme === 'string' && validThemeIds.has(body.darkTheme)) {
+    patch.darkTheme = body.darkTheme;
+  }
+  if (body.opticalMode !== undefined) {
+    patch.opticalMode = normalizeOpticalMode(body.opticalMode);
+  }
+  if (body.backdropMode !== undefined) {
+    patch.backdropMode = normalizeBackdropMode(body.backdropMode);
+  }
+  if (body.beamMode !== undefined) {
+    patch.beamMode = normalizeBeamMode(body.beamMode);
+  }
+  if (body.motionLevel !== undefined) {
+    const level = normalizeMotionLevel(body.motionLevel);
+    patch.motionLevel = level;
+    patch.motionEnabled = level !== 'off';
+  }
+  if (typeof body.wallpaperMode === 'string') {
+    const mode = normalizeWallpaperMode(body.wallpaperMode);
+    if (mode === body.wallpaperMode && (mode !== 'custom' || Boolean(currentConfig.wallpaperCustomPath))) {
+      patch.wallpaperMode = mode;
+    }
+  }
+  if (typeof body.wallpaperPack === 'string') {
+    patch.wallpaperPack = normalizeMediaPack(body.wallpaperPack);
+  }
+  if (body.wallpaperOpacity !== undefined) {
+    patch.wallpaperOpacity = clampWallpaperOpacity(body.wallpaperOpacity);
+  }
+  if (body.wallpaperBlur !== undefined) {
+    patch.wallpaperBlur = clampWallpaperBlur(body.wallpaperBlur);
+  }
+  if (body.wallpaperScrim !== undefined) {
+    patch.wallpaperScrim = clampWallpaperScrim(body.wallpaperScrim);
+  }
+  if (typeof body.bootEnabled === 'boolean') {
+    patch.bootEnabled = body.bootEnabled;
+  }
+  if (body.bootVolume !== undefined) {
+    patch.bootVolume = clampBootVolume(body.bootVolume);
+  }
+  if (typeof body.homeEnhance === 'boolean') {
+    patch.homeEnhance = body.homeEnhance;
+  }
+  if (body.locale !== undefined) {
+    patch.locale = normalizeLocale(body.locale);
+  }
+  return patch;
+}
+
+function sendJson(res, statusCode, payload, origin = '*') {
   const body = `${JSON.stringify(payload)}\n`;
   res.writeHead(statusCode, {
     'Content-Type': 'application/json; charset=utf-8',
-    'Access-Control-Allow-Origin': '*',
+    'Access-Control-Allow-Origin': origin,
+    'Access-Control-Allow-Headers': 'Content-Type, Range',
     'Cache-Control': 'no-store',
   });
   res.end(body);
@@ -139,11 +267,15 @@ export async function streamMediaFile(req, res, filePath, mime) {
 }
 
 /**
- * Build an HTTP request handler serving `/health` and `/media/*` routes.
- * Can run standalone or be mounted inside Studio Server.
- * @param {{ userDir?: string, rootDir?: string }} [options]
+ * Build an HTTP request handler serving `/health`, `/media/*`, and `/api/config*` routes.
+ * Can run standalone or be mounted inside Daemon / Studio Server.
+ * @param {{
+ *   userDir?: string,
+ *   rootDir?: string,
+ *   onConfigPersisted?: (config: Record<string, any>, patch: Record<string, any>) => unknown
+ * }} [options]
  */
-export function createMediaRequestHandler({ userDir, rootDir = DEFAULT_ROOT_DIR } = {}) {
+export function createMediaRequestHandler({ userDir, rootDir = DEFAULT_ROOT_DIR, onConfigPersisted } = {}) {
   const resolvedUserDir = getUserPaths(userDir).userDir;
   const resolvedRootDir = resolve(rootDir);
 
@@ -151,14 +283,66 @@ export function createMediaRequestHandler({ userDir, rootDir = DEFAULT_ROOT_DIR 
     const method = req.method || 'GET';
     const rawUrl = req.url || '/';
     const pathname = new URL(rawUrl, 'http://127.0.0.1').pathname;
+    const corsOrigin = resolveCorsOrigin(req);
 
     if (method === 'OPTIONS') {
+      if (!isAllowedLoopbackHostHeader(req.headers?.host) || !isAllowedLoopbackOrigin(req.headers?.origin)) {
+        sendJson(res, 403, { error: 'Forbidden origin or host' });
+        return true;
+      }
       res.writeHead(204, {
-        'Access-Control-Allow-Origin': '*',
-        'Access-Control-Allow-Methods': 'GET, HEAD, OPTIONS',
-        'Access-Control-Allow-Headers': 'Range',
+        'Access-Control-Allow-Origin': corsOrigin,
+        'Access-Control-Allow-Methods': 'GET, POST, HEAD, OPTIONS',
+        'Access-Control-Allow-Headers': 'Range, Content-Type',
       });
       res.end();
+      return true;
+    }
+
+    if (pathname === '/api/config' && method === 'GET') {
+      if (!isAllowedLoopbackHostHeader(req.headers?.host) || !isAllowedLoopbackOrigin(req.headers?.origin)) {
+        sendJson(res, 403, { error: 'Forbidden origin or host' });
+        return true;
+      }
+      const { config } = await loadConfig(resolvedUserDir);
+      sendJson(res, 200, { ok: true, config }, corsOrigin);
+      return true;
+    }
+
+    if (pathname === '/api/config/patch' && method === 'POST') {
+      if (!isAllowedLoopbackHostHeader(req.headers?.host) || !isAllowedLoopbackOrigin(req.headers?.origin)) {
+        sendJson(res, 403, { error: 'Forbidden origin or host' });
+        return true;
+      }
+      try {
+        const body = await readSmallJsonBody(req);
+        const [{ config: currentConfig }, themeEntries] = await Promise.all([
+          loadConfig(resolvedUserDir),
+          loadAllThemes({ rootDir: resolvedRootDir, userDir: resolvedUserDir }),
+        ]);
+        const validThemeIds = new Set(themeEntries.map((item) => item.theme.id));
+        const cleanPatch = sanitizeConfigPatch(body, validThemeIds, currentConfig);
+        const saved = await saveConfig(resolvedUserDir, cleanPatch);
+        if (typeof onConfigPersisted === 'function') {
+          try {
+            await onConfigPersisted(saved.config, cleanPatch);
+          } catch {
+            // non-fatal callback error
+          }
+        }
+        sendJson(
+          res,
+          200,
+          { ok: true, config: saved.config, updatedKeys: Object.keys(cleanPatch) },
+          corsOrigin
+        );
+      } catch (err) {
+        const code =
+          err && typeof err === 'object' && 'statusCode' in err
+            ? Number(/** @type {{ statusCode: number }} */ (err).statusCode)
+            : 400;
+        sendJson(res, code, { error: err instanceof Error ? err.message : String(err) }, corsOrigin);
+      }
       return true;
     }
 
@@ -167,7 +351,7 @@ export function createMediaRequestHandler({ userDir, rootDir = DEFAULT_ROOT_DIR 
     }
 
     if (pathname === '/health' || pathname === '/media/health') {
-      sendJson(res, 200, { ok: true, pid: process.pid });
+      sendJson(res, 200, { ok: true, pid: process.pid }, corsOrigin);
       return true;
     }
 
@@ -237,18 +421,29 @@ function listenLoopback(server, port) {
 }
 
 /**
- * Start the loopback media server inside the current process and record `user/media-server.json`.
+ * Start the loopback media + config gateway inside the current process and record `user/media-server.json`.
  * Falls back to an ephemeral port (`0`) if the requested port is busy.
- * @param {{ port?: number, userDir?: string, rootDir?: string, persistState?: boolean }} [options]
+ * @param {{
+ *   port?: number,
+ *   userDir?: string,
+ *   rootDir?: string,
+ *   persistState?: boolean,
+ *   onConfigPersisted?: (config: Record<string, any>, patch: Record<string, any>) => unknown
+ * }} [options]
  */
 export async function startMediaServerInProcess({
   port = DEFAULT_MEDIA_PORT,
   userDir,
   rootDir = DEFAULT_ROOT_DIR,
   persistState = true,
+  onConfigPersisted,
 } = {}) {
   const paths = await ensureUserDirs(userDir);
-  const handler = createMediaRequestHandler({ userDir: paths.userDir, rootDir });
+  const handler = createMediaRequestHandler({
+    userDir: paths.userDir,
+    rootDir,
+    onConfigPersisted,
+  });
   const server = createServer(async (req, res) => {
     try {
       const handled = await handler(req, res);

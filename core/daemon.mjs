@@ -169,6 +169,9 @@ async function defaultInjectTarget({ target, userDir, rootDir, adapter, mediaUrl
   const bootVolume = clampBootVolume(config.bootVolume ?? 0.8);
   const homeEnhance = config.homeEnhance !== false;
   const locale = normalizeLocale(config.locale);
+  const followSystem = Boolean(config.followSystem);
+  const lightTheme = config.lightTheme || 'frost';
+  const darkTheme = config.darkTheme || 'ink';
 
   const { theme } = await loadThemeById(activeTheme, { rootDir, userDir });
   const schemaRes = validateTheme(theme);
@@ -234,10 +237,15 @@ async function defaultInjectTarget({ target, userDir, rootDir, adapter, mediaUrl
         packMedia,
         wallpaperOpacity: wallpaper.opacity,
         wallpaperBlur: wallpaper.blur,
+        wallpaperScrim: wallpaper.scrim,
         bootEnabled,
         bootVolume,
         homeEnhance,
         locale,
+        followSystem,
+        lightTheme,
+        darkTheme,
+        apiUrl: effectiveMediaUrl || undefined,
       });
     }
     backdropScript = buildBackdropRuntimeScript({
@@ -264,6 +272,7 @@ async function defaultInjectTarget({ target, userDir, rootDir, adapter, mediaUrl
       pack: wallpaper.pack,
       opacity: wallpaper.opacity,
       blur: wallpaper.blur,
+      scrim: wallpaper.scrim,
       appearance: theme.appearance,
       packMedia,
       customMediaUrl: effectiveMediaUrl && wallpaper.customPath ? `${effectiveMediaUrl}/media/custom` : null,
@@ -335,12 +344,15 @@ export function createAutoInjectDaemon({
   adapter = antigravityAdapter,
   pollIntervalMs = 2500,
   maxBackoffMs = 15000,
+  mediaPort = DEFAULT_MEDIA_PORT,
+  enableMediaServer,
   listCdpTargets = listTargets,
   onInject,
 } = {}) {
   const resolvedRootDir = resolve(rootDir);
   const paths = getUserPaths(userDir);
   const injectedMap = new Map();
+  const shouldStartMediaServer = enableMediaServer !== undefined ? Boolean(enableMediaServer) : !onInject;
 
   let timer = null;
   let running = false;
@@ -492,12 +504,29 @@ export function createAutoInjectDaemon({
     if (running) return;
     running = true;
     await ensureUserDirs(paths.userDir);
-    if (!onInject && !mediaServerHandle) {
+    if (shouldStartMediaServer && !mediaServerHandle) {
       try {
         mediaServerHandle = await startMediaServerInProcess({
-          port: DEFAULT_MEDIA_PORT,
+          port: mediaPort,
           userDir: paths.userDir,
           rootDir: resolvedRootDir,
+          onConfigPersisted: async () => {
+            try {
+              const fp = await computeStateFingerprint({ userDir: paths.userDir, rootDir: resolvedRootDir });
+              state.fingerprint = fp.fingerprint;
+              state.activeTheme = fp.activeTheme;
+              // When a single live window initiated the UI change, it already applied styles in-browser;
+              // update its tracked fingerprint to avoid a redundant re-injection flicker on the next poll.
+              if (injectedMap.size <= 1) {
+                for (const key of injectedMap.keys()) {
+                  injectedMap.set(key, fp.fingerprint);
+                }
+              }
+              await persistStatus();
+            } catch {
+              // non-fatal
+            }
+          },
         });
       } catch {
         mediaServerHandle = null;
@@ -528,6 +557,9 @@ export function createAutoInjectDaemon({
     runOnce,
     start,
     stop,
+    getMediaUrl() {
+      return mediaServerHandle?.url || null;
+    },
     getState() {
       return {
         ...state,

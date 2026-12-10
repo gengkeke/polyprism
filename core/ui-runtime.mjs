@@ -80,10 +80,15 @@ export function buildThemeCatalog({ themes, tokenMap, patchesCss = '' }) {
  *   packMedia?: Record<string, any>,
  *   wallpaperOpacity?: number,
  *   wallpaperBlur?: number,
+ *   wallpaperScrim?: number,
  *   bootEnabled?: boolean,
  *   bootVolume?: number,
  *   homeEnhance?: boolean,
  *   locale?: 'zh-CN' | 'en',
+ *   followSystem?: boolean,
+ *   lightTheme?: string,
+ *   darkTheme?: string,
+ *   apiUrl?: string,
  *   studioUrl?: string,
  *   styleId?: string
  * }} options
@@ -102,10 +107,15 @@ export function buildInAppUiScript({
   packMedia = {},
   wallpaperOpacity = 0.72,
   wallpaperBlur = 0,
+  wallpaperScrim = 0,
   bootEnabled = false,
   bootVolume = 0.8,
   homeEnhance = true,
   locale = 'zh-CN',
+  followSystem = false,
+  lightTheme = 'frost',
+  darkTheme = 'ink',
+  apiUrl = 'http://127.0.0.1:47120',
   studioUrl = 'http://127.0.0.1:47119',
   styleId = 'polyprism-theme',
 }) {
@@ -122,10 +132,15 @@ export function buildInAppUiScript({
     packMedia,
     wallpaperOpacity,
     wallpaperBlur,
+    wallpaperScrim: Number.isFinite(Number(wallpaperScrim)) ? Number(wallpaperScrim) : 0,
     bootEnabled: Boolean(bootEnabled),
     bootVolume: Number.isFinite(Number(bootVolume)) ? Number(bootVolume) : 0.8,
     homeEnhance: Boolean(homeEnhance),
     locale: locale === 'en' ? 'en' : 'zh-CN',
+    followSystem: Boolean(followSystem),
+    lightTheme: typeof lightTheme === 'string' && lightTheme ? lightTheme : 'frost',
+    darkTheme: typeof darkTheme === 'string' && darkTheme ? darkTheme : 'ink',
+    apiUrl: typeof apiUrl === 'string' ? apiUrl : 'http://127.0.0.1:47120',
     studioUrl,
     styleId,
   });
@@ -147,12 +162,18 @@ export function buildInAppUiScript({
     packMedia: uiCfg.packMedia,
     wallpaperOpacity: uiCfg.wallpaperOpacity,
     wallpaperBlur: uiCfg.wallpaperBlur,
+    wallpaperScrim: uiCfg.wallpaperScrim,
     bootEnabled: uiCfg.bootEnabled,
     bootVolume: uiCfg.bootVolume,
     homeEnhance: uiCfg.homeEnhance,
     locale: uiCfg.locale,
+    followSystem: uiCfg.followSystem,
+    lightTheme: uiCfg.lightTheme,
+    darkTheme: uiCfg.darkTheme,
+    daemonConnected: null,
   });
   uiState.catalog = uiCfg.catalog;
+  uiState.apiUrl = uiCfg.apiUrl;
   uiState.studioUrl = uiCfg.studioUrl;
   uiState.styleId = uiCfg.styleId;
   uiState.themeId = uiCfg.activeThemeId;
@@ -166,10 +187,14 @@ export function buildInAppUiScript({
   uiState.packMedia = uiCfg.packMedia && typeof uiCfg.packMedia === 'object' ? uiCfg.packMedia : {};
   uiState.wallpaperOpacity = uiCfg.wallpaperOpacity;
   uiState.wallpaperBlur = uiCfg.wallpaperBlur;
+  uiState.wallpaperScrim = Number.isFinite(Number(uiCfg.wallpaperScrim)) ? Number(uiCfg.wallpaperScrim) : 0;
   uiState.bootEnabled = Boolean(uiCfg.bootEnabled);
   uiState.bootVolume = Number.isFinite(Number(uiCfg.bootVolume)) ? Number(uiCfg.bootVolume) : 0.8;
   uiState.homeEnhance = Boolean(uiCfg.homeEnhance);
   uiState.locale = uiCfg.locale === 'en' ? 'en' : 'zh-CN';
+  uiState.followSystem = Boolean(uiCfg.followSystem);
+  uiState.lightTheme = uiCfg.lightTheme || 'frost';
+  uiState.darkTheme = uiCfg.darkTheme || 'ink';
 
   const markUi = (el) => {
     el.setAttribute('data-polyprism-ui', 'true');
@@ -209,6 +234,31 @@ export function buildInAppUiScript({
       font-size: 13px;
       font-weight: 600;
       color: var(--foreground, inherit);
+    }
+    .pp-daemon-pill {
+      font-size: 11px;
+      font-weight: 500;
+      padding: 2px 8px;
+      border-radius: 999px;
+      border: 1px solid color-mix(in srgb, var(--polyprism-palette-border-subtle, rgba(148, 163, 184, 0.28)) 85%, transparent);
+      background: rgba(148, 163, 184, 0.12);
+      color: var(--muted-foreground, inherit);
+    }
+    .pp-daemon-pill[data-connected="true"] {
+      border-color: rgba(52, 211, 153, 0.45);
+      background: rgba(16, 185, 129, 0.14);
+      color: #34d399;
+    }
+    .pp-pair-box {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+    }
+    .pp-pair-lbl {
+      font-size: 11.5px;
+      color: var(--muted-foreground, inherit);
     }
     .pp-set-row {
       display: flex;
@@ -333,7 +383,7 @@ export function buildInAppUiScript({
     return 'Fonts: System UI';
   };
 
-  // 2. Apply theme/optical/backdrop/motion/vial selection live
+  // 2. Apply theme/optical/backdrop/motion/vial selection live + persist through unified daemon gateway
   const notifyStudio = (path, body) => {
     try {
       if (typeof fetch === 'function' && uiState.studioUrl) {
@@ -346,6 +396,70 @@ export function buildInAppUiScript({
     } catch {}
   };
 
+  const persistConfig = (patch, fallbackPath, fallbackBody) => {
+    try {
+      if (typeof fetch === 'function' && uiState.apiUrl) {
+        fetch(uiState.apiUrl + '/api/config/patch', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(patch),
+        })
+          .then((res) => {
+            if (!res.ok) throw new Error('HTTP ' + res.status);
+            uiState.daemonConnected = true;
+          })
+          .catch(() => {
+            if (fallbackPath) notifyStudio(fallbackPath, fallbackBody);
+          });
+        return;
+      }
+    } catch {}
+    if (fallbackPath) notifyStudio(fallbackPath, fallbackBody);
+  };
+
+  const probeDaemonHealth = (pillEl) => {
+    if (!pillEl || typeof fetch !== 'function' || !uiState.apiUrl) return;
+    try {
+      fetch(uiState.apiUrl + '/media/health')
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data) => {
+          const ok = Boolean(data && data.ok);
+          uiState.daemonConnected = ok;
+          pillEl.setAttribute('data-connected', String(ok));
+          pillEl.textContent = ok ? '● 已连接' : '○ 离线预览';
+        })
+        .catch(() => {
+          uiState.daemonConnected = false;
+          pillEl.setAttribute('data-connected', 'false');
+          pillEl.textContent = '○ 离线预览';
+        });
+    } catch {}
+  };
+
+  const detectSystemAppearance = () => {
+    const root = document.documentElement;
+    const cls = ((root?.className || '') + ' ' + (document.body?.className || '')).toLowerCase();
+    const attr = (
+      root?.getAttribute('data-theme') ||
+      root?.getAttribute('data-color-scheme') ||
+      document.body?.getAttribute('data-theme') ||
+      document.body?.getAttribute('data-color-scheme') ||
+      ''
+    ).toLowerCase();
+    if (/\\b(?:theme-dark|vs-dark|hc-black|dark)\\b/.test(cls) || attr.includes('dark')) return 'dark';
+    if (/\\b(?:theme-light|vs|hc-light|light)\\b/.test(cls) || attr.includes('light')) return 'light';
+    try {
+      if (typeof window.matchMedia === 'function' && window.matchMedia('(prefers-color-scheme: dark)').matches) {
+        return 'dark';
+      }
+    } catch {}
+    return 'light';
+  };
+
+  const resolvePairedTheme = (appearance) => (
+    appearance === 'light' ? (uiState.lightTheme || 'frost') : (uiState.darkTheme || 'ink')
+  );
+
   const applyUiSelection = ({
     themeId,
     opticalMode,
@@ -356,10 +470,14 @@ export function buildInAppUiScript({
     wallpaperPack,
     wallpaperOpacity,
     wallpaperBlur,
+    wallpaperScrim,
     bootEnabled,
     bootVolume,
     homeEnhance,
     locale,
+    followSystem,
+    lightTheme,
+    darkTheme,
     persist = true,
   }) => {
     if (themeId !== undefined) uiState.themeId = themeId;
@@ -371,10 +489,14 @@ export function buildInAppUiScript({
     if (wallpaperPack !== undefined) uiState.wallpaperPack = wallpaperPack;
     if (wallpaperOpacity !== undefined) uiState.wallpaperOpacity = Number(wallpaperOpacity);
     if (wallpaperBlur !== undefined) uiState.wallpaperBlur = Number(wallpaperBlur);
+    if (wallpaperScrim !== undefined) uiState.wallpaperScrim = Number(wallpaperScrim);
     if (bootEnabled !== undefined) uiState.bootEnabled = Boolean(bootEnabled);
     if (bootVolume !== undefined) uiState.bootVolume = Number(bootVolume);
     if (homeEnhance !== undefined) uiState.homeEnhance = Boolean(homeEnhance);
     if (locale !== undefined) uiState.locale = locale === 'en' ? 'en' : 'zh-CN';
+    if (followSystem !== undefined) uiState.followSystem = Boolean(followSystem);
+    if (typeof lightTheme === 'string' && lightTheme) uiState.lightTheme = lightTheme;
+    if (typeof darkTheme === 'string' && darkTheme) uiState.darkTheme = darkTheme;
 
     if (persist) {
       try {
@@ -389,10 +511,14 @@ export function buildInAppUiScript({
             wallpaperPack: uiState.wallpaperPack,
             wallpaperOpacity: uiState.wallpaperOpacity,
             wallpaperBlur: uiState.wallpaperBlur,
+            wallpaperScrim: uiState.wallpaperScrim,
             bootEnabled: uiState.bootEnabled,
             bootVolume: uiState.bootVolume,
             homeEnhance: uiState.homeEnhance,
             locale: uiState.locale,
+            followSystem: uiState.followSystem,
+            lightTheme: uiState.lightTheme,
+            darkTheme: uiState.darkTheme,
           }));
         }
       } catch {}
@@ -475,6 +601,7 @@ export function buildInAppUiScript({
         pack: uiState.wallpaperPack,
         opacity: uiState.wallpaperOpacity,
         blur: uiState.wallpaperBlur,
+        scrim: uiState.wallpaperScrim,
         appearance: entry.appearance,
       });
     }
@@ -534,8 +661,15 @@ export function buildInAppUiScript({
     const title = document.createElement('span');
     title.className = 'pp-set-title';
     title.textContent = '多棱镜外观';
+    const daemonPill = markUi(document.createElement('span'));
+    daemonPill.className = 'pp-daemon-pill';
+    daemonPill.setAttribute('data-pp-daemon-status', 'true');
+    daemonPill.setAttribute('data-connected', String(Boolean(uiState.daemonConnected)));
+    daemonPill.textContent = uiState.daemonConnected ? '● 已连接' : '○ 检测中';
     header.appendChild(title);
+    header.appendChild(daemonPill);
     nodes.push(header);
+    probeDaemonHealth(daemonPill);
 
     // 第 1 行：主题配色
     const themeRow = document.createElement('div');
@@ -562,8 +696,26 @@ export function buildInAppUiScript({
       btn.appendChild(txt);
       btn.onclick = (e) => {
         if (e && e.stopPropagation) e.stopPropagation();
+        if (id === 'native') {
+          applyUiSelection({ themeId: 'native', followSystem: false });
+          persistConfig({ followSystem: false });
+          return;
+        }
+        const entry = (uiState.catalog || []).find((t) => t.id === id);
+        if (uiState.followSystem && entry) {
+          const curApp = detectSystemAppearance();
+          if (entry.appearance === curApp) {
+            const pairPatch = entry.appearance === 'light' ? { lightTheme: id } : { darkTheme: id };
+            applyUiSelection({ themeId: id, ...pairPatch });
+            persistConfig({ activeTheme: id, ...pairPatch }, '/api/theme/use', { themeId: id });
+            return;
+          }
+          applyUiSelection({ themeId: id, followSystem: false });
+          persistConfig({ activeTheme: id, followSystem: false }, '/api/theme/use', { themeId: id });
+          return;
+        }
         applyUiSelection({ themeId: id });
-        if (id !== 'native') notifyStudio('/api/theme/use', { themeId: id });
+        persistConfig({ activeTheme: id }, '/api/theme/use', { themeId: id });
       };
       return btn;
     };
@@ -611,6 +763,86 @@ export function buildInAppUiScript({
       return row;
     };
 
+    // 第 1b 行：跟随系统日夜自动配对
+    nodes.push(
+      makeSegmentedRow(
+        '跟随系统',
+        'data-pp-follow-system',
+        [
+          { value: 'off', label: '关闭' },
+          { value: 'on', label: '开启' },
+        ],
+        uiState.followSystem ? 'on' : 'off',
+        (val) => {
+          const enabled = val === 'on';
+          if (enabled) {
+            const curApp = detectSystemAppearance();
+            const paired = resolvePairedTheme(curApp);
+            applyUiSelection({ followSystem: true, themeId: paired });
+            persistConfig(
+              { followSystem: true, lightTheme: uiState.lightTheme, darkTheme: uiState.darkTheme, activeTheme: paired },
+              '/api/theme/system',
+              { followSystem: true, lightTheme: uiState.lightTheme, darkTheme: uiState.darkTheme }
+            );
+          } else {
+            applyUiSelection({ followSystem: false });
+            persistConfig({ followSystem: false }, '/api/theme/system', { followSystem: false });
+          }
+        }
+      )
+    );
+
+    if (uiState.followSystem) {
+      const pairRow = document.createElement('div');
+      pairRow.className = 'pp-set-row';
+      const pairName = document.createElement('span');
+      pairName.className = 'pp-set-row-name';
+      pairName.textContent = '日夜配对';
+
+      const pairBox = document.createElement('div');
+      pairBox.className = 'pp-pair-box';
+
+      const buildPairGroup = (lblText, attrName, polarity, currentId) => {
+        const lbl = document.createElement('span');
+        lbl.className = 'pp-pair-lbl';
+        lbl.textContent = lblText;
+        const seg = document.createElement('div');
+        seg.className = 'pp-seg';
+        for (const item of (uiState.catalog || []).filter((t) => t.appearance === polarity)) {
+          const b = markUi(document.createElement('button'));
+          b.type = 'button';
+          b.className = 'pp-seg-btn';
+          b.setAttribute(attrName, item.id);
+          b.setAttribute('data-active', String(currentId === item.id));
+          b.textContent = THEME_ZH[item.id] || item.name;
+          b.onclick = (e) => {
+            if (e && e.stopPropagation) e.stopPropagation();
+            const curApp = detectSystemAppearance();
+            const nextPatch = polarity === 'light' ? { lightTheme: item.id } : { darkTheme: item.id };
+            if (curApp === polarity) nextPatch.themeId = item.id;
+            applyUiSelection(nextPatch);
+            const saveBody = polarity === 'light'
+              ? { lightTheme: item.id, ...(curApp === 'light' ? { activeTheme: item.id } : {}) }
+              : { darkTheme: item.id, ...(curApp === 'dark' ? { activeTheme: item.id } : {}) };
+            persistConfig(saveBody, '/api/theme/system', {
+              followSystem: true,
+              lightTheme: uiState.lightTheme,
+              darkTheme: uiState.darkTheme,
+            });
+          };
+          seg.appendChild(b);
+        }
+        pairBox.appendChild(lbl);
+        pairBox.appendChild(seg);
+      };
+
+      buildPairGroup('日间', 'data-pp-light-theme', 'light', uiState.lightTheme);
+      buildPairGroup('夜间', 'data-pp-dark-theme', 'dark', uiState.darkTheme);
+      pairRow.appendChild(pairName);
+      pairRow.appendChild(pairBox);
+      nodes.push(pairRow);
+    }
+
     // 第 2 行：背景动效
     nodes.push(
       makeSegmentedRow(
@@ -626,7 +858,7 @@ export function buildInAppUiScript({
         uiState.backdropMode,
         (mode) => {
           applyUiSelection({ backdropMode: mode });
-          notifyStudio('/api/theme/backdrop', { mode });
+          persistConfig({ backdropMode: mode }, '/api/theme/backdrop', { mode });
         }
       )
     );
@@ -643,7 +875,11 @@ export function buildInAppUiScript({
       uiState.wallpaperMode,
       (mode) => {
         applyUiSelection({ wallpaperMode: mode });
-        notifyStudio('/api/theme/wallpaper', { mode, pack: uiState.wallpaperPack });
+        persistConfig(
+          { wallpaperMode: mode, wallpaperPack: uiState.wallpaperPack },
+          '/api/theme/wallpaper',
+          { mode, pack: uiState.wallpaperPack }
+        );
       }
     );
     const wpSeg = wpRow.querySelector('.pp-seg');
@@ -708,7 +944,11 @@ export function buildInAppUiScript({
           uiState.wallpaperPack,
           (packId) => {
             applyUiSelection({ wallpaperPack: packId });
-            notifyStudio('/api/theme/wallpaper', { pack: packId, mode: uiState.wallpaperMode });
+            persistConfig(
+              { wallpaperPack: packId, wallpaperMode: uiState.wallpaperMode },
+              '/api/theme/wallpaper',
+              { pack: packId, mode: uiState.wallpaperMode }
+            );
           }
         )
       );
@@ -742,7 +982,11 @@ export function buildInAppUiScript({
         }
       };
       opInput.onchange = () => {
-        notifyStudio('/api/theme/wallpaper', { mode: uiState.wallpaperMode, opacity: Number(opInput.value), blur: uiState.wallpaperBlur });
+        persistConfig(
+          { wallpaperMode: uiState.wallpaperMode, wallpaperOpacity: Number(opInput.value), wallpaperBlur: uiState.wallpaperBlur, wallpaperScrim: uiState.wallpaperScrim },
+          '/api/theme/wallpaper',
+          { mode: uiState.wallpaperMode, opacity: Number(opInput.value), blur: uiState.wallpaperBlur, scrim: uiState.wallpaperScrim }
+        );
       };
       opWrap.appendChild(opTxt);
       opWrap.appendChild(opInput);
@@ -767,13 +1011,47 @@ export function buildInAppUiScript({
         }
       };
       blurInput.onchange = () => {
-        notifyStudio('/api/theme/wallpaper', { mode: uiState.wallpaperMode, opacity: uiState.wallpaperOpacity, blur: Number(blurInput.value) });
+        persistConfig(
+          { wallpaperMode: uiState.wallpaperMode, wallpaperOpacity: uiState.wallpaperOpacity, wallpaperBlur: Number(blurInput.value), wallpaperScrim: uiState.wallpaperScrim },
+          '/api/theme/wallpaper',
+          { mode: uiState.wallpaperMode, opacity: uiState.wallpaperOpacity, blur: Number(blurInput.value), scrim: uiState.wallpaperScrim }
+        );
       };
       blurWrap.appendChild(blurTxt);
       blurWrap.appendChild(blurInput);
 
+      const scrimWrap = document.createElement('label');
+      scrimWrap.className = 'pp-slider-item';
+      const scrimTxt = document.createElement('span');
+      scrimTxt.textContent = '底罩 ' + Math.round((uiState.wallpaperScrim || 0) * 100) + '%';
+      const scrimInput = markUi(document.createElement('input'));
+      scrimInput.type = 'range';
+      scrimInput.min = '0';
+      scrimInput.max = '0.85';
+      scrimInput.step = '0.05';
+      scrimInput.value = String(uiState.wallpaperScrim || 0);
+      scrimInput.setAttribute('data-pp-wp-scrim', 'true');
+      scrimInput.oninput = () => {
+        const val = Number(scrimInput.value);
+        uiState.wallpaperScrim = val;
+        scrimTxt.textContent = '底罩 ' + Math.round(val * 100) + '%';
+        if (window.__POLYPRISM_WALLPAPER__ && typeof window.__POLYPRISM_WALLPAPER__.update === 'function') {
+          window.__POLYPRISM_WALLPAPER__.update({ scrim: val });
+        }
+      };
+      scrimInput.onchange = () => {
+        persistConfig(
+          { wallpaperMode: uiState.wallpaperMode, wallpaperOpacity: uiState.wallpaperOpacity, wallpaperBlur: uiState.wallpaperBlur, wallpaperScrim: Number(scrimInput.value) },
+          '/api/theme/wallpaper',
+          { mode: uiState.wallpaperMode, opacity: uiState.wallpaperOpacity, blur: uiState.wallpaperBlur, scrim: Number(scrimInput.value) }
+        );
+      };
+      scrimWrap.appendChild(scrimTxt);
+      scrimWrap.appendChild(scrimInput);
+
       sliders.appendChild(opWrap);
       sliders.appendChild(blurWrap);
+      sliders.appendChild(scrimWrap);
       tuneRow.appendChild(tuneName);
       tuneRow.appendChild(sliders);
       nodes.push(tuneRow);
@@ -791,7 +1069,11 @@ export function buildInAppUiScript({
       (val) => {
         const enabled = val === 'on';
         applyUiSelection({ bootEnabled: enabled });
-        notifyStudio('/api/theme/boot', { enabled, pack: uiState.wallpaperPack });
+        persistConfig(
+          { bootEnabled: enabled, wallpaperPack: uiState.wallpaperPack },
+          '/api/theme/boot',
+          { enabled, pack: uiState.wallpaperPack }
+        );
       }
     );
     const bootSeg = bootRow.querySelector('.pp-seg');
@@ -824,7 +1106,7 @@ export function buildInAppUiScript({
         uiState.locale,
         (loc) => {
           applyUiSelection({ locale: loc });
-          notifyStudio('/api/theme/locale', { locale: loc });
+          persistConfig({ locale: loc }, '/api/theme/locale', { locale: loc });
         }
       )
     );
@@ -904,6 +1186,37 @@ export function buildInAppUiScript({
     }
   };
 
+  window.__POLYPRISM_ON_NATIVE_APPEARANCE__ = (appearance) => {
+    if (!uiState.followSystem || uiState.themeId === 'native') return false;
+    const nextTheme = resolvePairedTheme(appearance);
+    applyUiSelection({ themeId: nextTheme, persist: true });
+    persistConfig(
+      { activeTheme: nextTheme, followSystem: true, lightTheme: uiState.lightTheme, darkTheme: uiState.darkTheme },
+      '/api/theme/use',
+      { themeId: nextTheme }
+    );
+    return true;
+  };
+
+  if (typeof window.__POLYPRISM_MQL_CLEANUP__ === 'function') {
+    try { window.__POLYPRISM_MQL_CLEANUP__(); } catch {}
+    window.__POLYPRISM_MQL_CLEANUP__ = null;
+  }
+  try {
+    if (typeof window.matchMedia === 'function') {
+      const mql = window.matchMedia('(prefers-color-scheme: dark)');
+      if (mql && typeof mql.addEventListener === 'function') {
+        const onMqlChange = (ev) => {
+          if (typeof window.__POLYPRISM_ON_NATIVE_APPEARANCE__ === 'function') {
+            window.__POLYPRISM_ON_NATIVE_APPEARANCE__(ev.matches ? 'dark' : 'light');
+          }
+        };
+        mql.addEventListener('change', onMqlChange);
+        window.__POLYPRISM_MQL_CLEANUP__ = () => mql.removeEventListener('change', onMqlChange);
+      }
+    }
+  } catch {}
+
   ensureUiStyles();
   mountSettingsCard();
 
@@ -944,6 +1257,11 @@ export function buildInAppUiScript({
       try { window.__POLYPRISM_UI_OBSERVER__.disconnect(); } catch {}
       window.__POLYPRISM_UI_OBSERVER__ = null;
     }
+    if (typeof window.__POLYPRISM_MQL_CLEANUP__ === 'function') {
+      try { window.__POLYPRISM_MQL_CLEANUP__(); } catch {}
+      window.__POLYPRISM_MQL_CLEANUP__ = null;
+    }
+    delete window.__POLYPRISM_ON_NATIVE_APPEARANCE__;
     if (typeof window.__POLYPRISM_HOME_CLEANUP__ === 'function') {
       try { window.__POLYPRISM_HOME_CLEANUP__(); } catch {}
     }

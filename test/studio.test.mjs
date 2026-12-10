@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -123,29 +123,28 @@ test('createStudioServer rejects non-loopback hosts and serves full Theme Studio
     assert.equal(localeRes.ok, true);
     assert.equal(localeRes.locale, 'en');
 
-    // 4. Import & save VS Code theme
-    const importRes = await (
-      await fetch(`${studio.url}/api/theme/import-vscode`, {
+    // 4. Update wallpaper conversation scrim via API
+    const wpScrimRes = await (
+      await fetch(`${studio.url}/api/theme/wallpaper`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          content: JSON.stringify({
-            name: 'Studio Midnight',
-            type: 'dark',
-            colors: {
-              'editor.background': '#10141C',
-              'editor.foreground': '#EEF2F8',
-              'button.background': '#38BDF8',
-            },
-          }),
-          save: true,
-        }),
+        body: JSON.stringify({ mode: 'image', pack: 'gemini', opacity: 0.9, blur: 0, scrim: 0.35 }),
       })
     ).json();
-    assert.equal(importRes.theme.id, 'studio-midnight');
-    assert.ok(importRes.savedPath);
-    const savedRaw = await readFile(importRes.savedPath, 'utf8');
-    assert.ok(savedRaw.includes('"studio-midnight"'));
+    assert.equal(wpScrimRes.ok, true);
+    assert.equal(wpScrimRes.wallpaperScrim, 0.35);
+
+    const sysRes = await (
+      await fetch(`${studio.url}/api/theme/system`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ followSystem: true, lightTheme: 'caomo', darkTheme: 'youlin' }),
+      })
+    ).json();
+    assert.equal(sysRes.ok, true);
+    assert.equal(sysRes.followSystem, true);
+    assert.equal(sysRes.lightTheme, 'caomo');
+    assert.equal(sysRes.darkTheme, 'youlin');
 
     // 5. Verify offline state passes
     const verifyRes = await (

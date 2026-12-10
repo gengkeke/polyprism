@@ -309,7 +309,15 @@ export function buildAntiFoucBootstrapScript({
           const next = detectNativeAppearance();
           if (next && state.initialNativeAppearance && next !== state.initialNativeAppearance) {
             state.nativeAppearance = next;
-            if (state.latestCfg?.yieldOnNativeAppearanceChange && !state.yielded) {
+            let handled = false;
+            if (typeof window.__POLYPRISM_ON_NATIVE_APPEARANCE__ === 'function') {
+              try {
+                handled = Boolean(window.__POLYPRISM_ON_NATIVE_APPEARANCE__(next));
+              } catch {}
+            }
+            if (handled) {
+              state.initialNativeAppearance = next;
+            } else if (state.latestCfg?.yieldOnNativeAppearanceChange && !state.yielded) {
               yieldOverlay();
             }
           } else if (next) {

@@ -62,6 +62,14 @@ test('buildOpticalCss generates prism backdrop-filter, specular edge, and plugin
   assert.ok(prismCss.includes('[data-testid="context-usage-panel"]'));
   assert.ok(prismCss.includes('[data-testid="model-quota-panel"]'));
   assert.ok(prismCss.includes('[data-testid="quota-progress-circle"]'));
+  assert.ok(prismCss.includes('[data-testid="tool-group-collapsible"]:not([data-polyprism-ui]):not([data-ag-plugin-ui])'));
+  assert.ok(prismCss.includes('[data-testid="thinking-collapsible-trigger"]:not([data-polyprism-ui]):not([data-ag-plugin-ui])'));
+  assert.ok(prismCss.includes('[data-testid="conversation-view"] :not(pre) > code:not([data-polyprism-ui]):not([data-ag-plugin-ui])'));
+  assert.ok(prismCss.includes('[data-testid="conversation-view"] table:not([data-polyprism-ui]):not([data-ag-plugin-ui])'));
+  assert.ok(prismCss.includes('[data-testid="conversation-view"] blockquote:not([data-polyprism-ui]):not([data-ag-plugin-ui])'));
+  assert.ok(prismCss.includes('[role="listbox"]:not(:empty):not([data-polyprism-ui]):not([data-ag-plugin-ui])'));
+  assert.ok(prismCss.includes('.toast-viewport [role="status"]:not([data-polyprism-ui]):not([data-ag-plugin-ui])'));
+  assert.ok(prismCss.includes('[role="tooltip"]:not([data-polyprism-ui]):not([data-ag-plugin-ui])'));
   assert.ok(prismCss.includes('.surface-composer:not([data-polyprism-ui]):not([data-ag-plugin-ui])'));
   assert.ok(prismCss.includes('background: var(--polyprism-optical-glass-bg) !important;'));
   assert.equal(prismCss.includes('background: var(--polyprism-optical-prism-rim-focus)'), false);

@@ -21,12 +21,16 @@ test('loadConfig and saveConfig persist defaults and timestamps', async () => {
     const initial = await loadConfig(dir);
     assert.equal(initial.exists, false);
     assert.equal(initial.config.activeTheme, DEFAULT_CONFIG.activeTheme);
+    assert.equal(initial.config.followSystem, false);
+    assert.equal(initial.config.lightTheme, 'frost');
+    assert.equal(initial.config.darkTheme, 'ink');
     assert.equal(initial.config.backdropMode, 'gemini');
     assert.equal(initial.config.beamMode, 'always');
     assert.equal(initial.config.wallpaperMode, 'off');
     assert.equal(initial.config.wallpaperPack, 'builtin');
     assert.equal(initial.config.wallpaperOpacity, 0.72);
     assert.equal(initial.config.wallpaperBlur, 0);
+    assert.equal(initial.config.wallpaperScrim, 0);
     assert.equal(initial.config.bootEnabled, false);
     assert.equal(initial.config.bootVolume, 0.8);
     assert.equal(initial.config.homeEnhance, true);

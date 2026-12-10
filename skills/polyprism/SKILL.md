@@ -1,11 +1,11 @@
 ---
 name: polyprism
-description: Manage Polyprism cross-host visual themes, import VS Code themes with WCAG contrast auto-fix, adjust motion levels, launch the Sidecar Theme Studio, and safely install/verify/rollback/uninstall.
+description: Manage Polyprism cross-host visual themes, adjust motion levels, launch the Sidecar Theme Studio, and safely install/verify/rollback/uninstall.
 ---
 
 # Polyprism Skill
 
-Use this skill when the user wants to inspect Antigravity's theming environment, install or switch Polyprism themes (`ink`, `youlin`, `caomo`, `frost`, or imported `user/themes/*.json`), import VS Code themes, configure optical/backdrop/beam/wallpaper/home/motion options, manage the reconnect daemon, open the Sidecar Theme Studio, diagnose style conflicts, or cleanly uninstall.
+Use this skill when the user wants to inspect Antigravity's theming environment, install or switch Polyprism themes (`ink`, `youlin`, `caomo`, `frost`, or custom `user/themes/*.json`), configure optical/backdrop/beam/wallpaper/home/motion options, manage the reconnect daemon, open the Sidecar Theme Studio, diagnose style conflicts, or cleanly uninstall.
 
 ## Conversational Workflows
 
@@ -21,7 +21,7 @@ Use this skill when the user wants to inspect Antigravity's theming environment,
    node install.mjs relaunch [--dry-run]
    ```
 
-3. **Themes, Optical/Backdrop/Beam/Motion & VS Code Import**
+3. **Themes, Optical/Backdrop/Beam/Motion & Wallpaper**
    ```bash
    node install.mjs theme list
    node install.mjs theme check [id]
@@ -36,7 +36,6 @@ Use this skill when the user wants to inspect Antigravity's theming environment,
    node install.mjs theme home <on|off> [--dry-run]
    node install.mjs theme locale <zh-CN|en> [--dry-run]
    node install.mjs theme motion <off|subtle|expressive> [--dry-run]
-   node install.mjs theme import <path-to-vscode-theme.jsonc> [--id <id>] [--save]
    node install.mjs theme compile <id> [--optical <level>] [--backdrop <mode>] [--motion <level>] [--safe-mode]
    ```
 

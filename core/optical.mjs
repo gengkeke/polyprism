@@ -29,7 +29,7 @@ export function resolveConfigOpticalMode(config = {}) {
 
 /**
  * Derive fallback optical CSS variables when a theme omits the optional `optical` branch
- * (for example, themes imported from VS Code).
+ * (for example, custom user themes).
  * @param {import('./types.mjs').ThemeSpec & { optical?: Record<string, string> }} theme
  * @returns {Record<string, string>}
  */
@@ -232,7 +232,7 @@ export function buildOpticalCss(theme, mode = 'prism') {
 
 .surface-composer-card:not([data-polyprism-ui]):not([data-ag-plugin-ui]),
 [data-testid="agent-input-box"]:not([data-polyprism-ui]):not([data-ag-plugin-ui]) .surface-composer-card {
-  background-color: var(--polyprism-optical-glass-bg-strong) !important;
+  background-color: color-mix(in srgb, var(--polyprism-palette-surface-elevated) 62%, transparent) !important;
   backdrop-filter: blur(var(--polyprism-optical-glass-blur)) saturate(var(--polyprism-optical-glass-saturate)) !important;
   -webkit-backdrop-filter: blur(var(--polyprism-optical-glass-blur)) saturate(var(--polyprism-optical-glass-saturate)) !important;
   border: none !important;
@@ -254,14 +254,42 @@ export function buildOpticalCss(theme, mode = 'prism') {
   box-shadow: inset 0 1px 0 var(--polyprism-optical-specular-edge) !important;
 }
 
-[data-testid="tool-group-collapsible"]:not([data-polyprism-ui]):not([data-ag-plugin-ui]),
+[data-testid="tool-group-collapsible"]:not([data-polyprism-ui]):not([data-ag-plugin-ui]) {
+  background-color: color-mix(in srgb, var(--polyprism-palette-surface-elevated) 38%, transparent) !important;
+  backdrop-filter: blur(12px) saturate(160%) !important;
+  -webkit-backdrop-filter: blur(12px) saturate(160%) !important;
+  border: 1px solid color-mix(in srgb, var(--polyprism-palette-border-subtle) 72%, transparent) !important;
+  border-radius: 10px !important;
+  box-shadow: inset 0 1px 0 var(--polyprism-optical-specular-edge) !important;
+  transition: background-color 140ms ease, border-color 140ms ease !important;
+}
+
+[data-testid="tool-group-collapsible"]:not([data-polyprism-ui]):not([data-ag-plugin-ui]):hover {
+  background-color: color-mix(in srgb, var(--polyprism-palette-accent-primary) 10%, color-mix(in srgb, var(--polyprism-palette-surface-elevated) 46%, transparent)) !important;
+  border-color: color-mix(in srgb, var(--polyprism-palette-accent-primary) 34%, var(--polyprism-palette-border-subtle)) !important;
+}
+
 [data-testid="artifact-view"]:not([data-polyprism-ui]):not([data-ag-plugin-ui]) {
-  background-color: var(--polyprism-optical-glass-bg) !important;
-  backdrop-filter: blur(14px) saturate(var(--polyprism-optical-glass-saturate)) !important;
-  -webkit-backdrop-filter: blur(14px) saturate(var(--polyprism-optical-glass-saturate)) !important;
-  border: 1px solid var(--polyprism-palette-border-subtle) !important;
+  background-color: color-mix(in srgb, var(--polyprism-palette-surface-elevated) 52%, transparent) !important;
+  backdrop-filter: blur(18px) saturate(175%) !important;
+  -webkit-backdrop-filter: blur(18px) saturate(175%) !important;
+  border: 1px solid color-mix(in srgb, var(--polyprism-palette-accent-primary) 20%, var(--polyprism-palette-border-subtle)) !important;
+  border-radius: 12px !important;
   box-shadow:
     inset 0 1px 0 var(--polyprism-optical-specular-edge),
+    var(--polyprism-optical-shadow-card) !important;
+}
+
+[data-testid*="approval"]:not([data-polyprism-ui]):not([data-ag-plugin-ui]),
+[data-testid*="confirm-command"]:not([data-polyprism-ui]):not([data-ag-plugin-ui]),
+[data-testid="step-plan"]:not([data-polyprism-ui]):not([data-ag-plugin-ui]) {
+  background-color: color-mix(in srgb, var(--polyprism-palette-surface-elevated) 62%, transparent) !important;
+  backdrop-filter: blur(18px) saturate(180%) !important;
+  -webkit-backdrop-filter: blur(18px) saturate(180%) !important;
+  border: 1px solid color-mix(in srgb, var(--polyprism-palette-accent-primary) 26%, var(--polyprism-palette-border-default)) !important;
+  border-radius: 12px !important;
+  box-shadow:
+    inset 0 1px 0 var(--polyprism-optical-specular-edge-strong),
     var(--polyprism-optical-shadow-card) !important;
 }
 
@@ -288,29 +316,125 @@ export function buildOpticalCss(theme, mode = 'prism') {
 
 [data-testid="thinking-collapsible-trigger"]:not([data-polyprism-ui]):not([data-ag-plugin-ui]),
 [data-testid="worked-for-collapsible"]:not([data-polyprism-ui]):not([data-ag-plugin-ui]) {
-  border-radius: var(--polyprism-geometry-radius-sm);
+  background-color: color-mix(in srgb, var(--polyprism-palette-surface-elevated) 28%, transparent) !important;
+  border: 1px solid color-mix(in srgb, var(--polyprism-palette-border-subtle) 65%, transparent) !important;
+  border-radius: 9px !important;
+  box-shadow: inset 0 1px 0 var(--polyprism-optical-specular-edge) !important;
+  transition: background-color 140ms ease, border-color 140ms ease !important;
+}
+
+[data-testid="thinking-collapsible-trigger"]:not([data-polyprism-ui]):not([data-ag-plugin-ui]):hover,
+[data-testid="worked-for-collapsible"]:not([data-polyprism-ui]):not([data-ag-plugin-ui]):hover {
+  background-color: color-mix(in srgb, var(--polyprism-palette-accent-primary) 10%, color-mix(in srgb, var(--polyprism-palette-surface-elevated) 36%, transparent)) !important;
+  border-color: color-mix(in srgb, var(--polyprism-palette-accent-primary) 32%, var(--polyprism-palette-border-subtle)) !important;
+}
+
+[data-testid="conversation-view"] :not(pre) > code:not([data-polyprism-ui]):not([data-ag-plugin-ui]) {
+  background-color: color-mix(in srgb, var(--polyprism-palette-accent-primary) 13%, color-mix(in srgb, var(--polyprism-palette-surface-elevated) 48%, transparent)) !important;
+  border: 1px solid color-mix(in srgb, var(--polyprism-palette-accent-primary) 26%, var(--polyprism-palette-border-subtle)) !important;
+  border-radius: 6px !important;
+  padding: 0.12em 0.42em !important;
+  font-size: 0.9em;
+}
+
+[data-testid="conversation-view"] table:not([data-polyprism-ui]):not([data-ag-plugin-ui]) {
+  background-color: color-mix(in srgb, var(--polyprism-palette-surface-elevated) 44%, transparent) !important;
+  backdrop-filter: blur(12px) saturate(155%);
+  -webkit-backdrop-filter: blur(12px) saturate(155%);
+  border: 1px solid color-mix(in srgb, var(--polyprism-palette-border-subtle) 82%, transparent) !important;
+  border-radius: 10px !important;
+  border-collapse: separate !important;
+  border-spacing: 0 !important;
+  overflow: hidden;
   box-shadow: inset 0 1px 0 var(--polyprism-optical-specular-edge);
 }
 
+[data-testid="conversation-view"] th:not([data-polyprism-ui]):not([data-ag-plugin-ui]) {
+  background-color: color-mix(in srgb, var(--polyprism-palette-accent-primary) 12%, color-mix(in srgb, var(--polyprism-palette-surface-panel) 54%, transparent)) !important;
+  border-bottom: 1px solid color-mix(in srgb, var(--polyprism-palette-border-default) 72%, transparent) !important;
+}
+
+[data-testid="conversation-view"] td:not([data-polyprism-ui]):not([data-ag-plugin-ui]) {
+  border-top: 1px solid color-mix(in srgb, var(--polyprism-palette-border-subtle) 58%, transparent) !important;
+}
+
+[data-testid="conversation-view"] tbody tr:not([data-polyprism-ui]):not([data-ag-plugin-ui]):hover td {
+  background-color: color-mix(in srgb, var(--polyprism-palette-accent-primary) 7%, transparent) !important;
+}
+
+[data-testid="conversation-view"] blockquote:not([data-polyprism-ui]):not([data-ag-plugin-ui]) {
+  border-left: 3px solid var(--polyprism-palette-accent-primary) !important;
+  background-color: color-mix(in srgb, var(--polyprism-palette-accent-primary) 9%, color-mix(in srgb, var(--polyprism-palette-surface-elevated) 32%, transparent)) !important;
+  border-radius: 0 9px 9px 0 !important;
+  padding: 8px 14px !important;
+  margin: 10px 0 !important;
+}
+
 pre:not([data-ag-plugin-ui] pre):not([data-polyprism-ui] pre) {
-  background-color: var(--polyprism-palette-code-background) !important;
-  border: 1px solid var(--polyprism-palette-border-subtle) !important;
+  background-color: color-mix(in srgb, var(--polyprism-palette-code-background) 78%, transparent) !important;
+  backdrop-filter: blur(12px) saturate(150%);
+  -webkit-backdrop-filter: blur(12px) saturate(150%);
+  border: 1px solid color-mix(in srgb, var(--polyprism-palette-border-subtle) 85%, transparent) !important;
   box-shadow:
     inset 0 1px 0 var(--polyprism-optical-specular-edge),
-    0 10px 26px -12px rgba(0, 0, 0, 0.45) !important;
+    0 8px 22px -12px rgba(0, 0, 0, 0.38) !important;
 }
 
 [data-base-ui-portal] [role="dialog"]:not([data-polyprism-ui]):not([data-ag-plugin-ui]),
-[data-base-ui-portal] [role="listbox"]:not([data-polyprism-ui]):not([data-ag-plugin-ui]),
+[data-base-ui-portal] [role="listbox"]:not(:empty):not([data-polyprism-ui]):not([data-ag-plugin-ui]),
+[role="listbox"]:not(:empty):not([data-polyprism-ui]):not([data-ag-plugin-ui]),
 [role="menu"]:not([data-polyprism-ui]):not([data-ag-plugin-ui]),
 .settings-modal-container:not([data-polyprism-ui]):not([data-ag-plugin-ui]) {
   background-color: var(--polyprism-optical-glass-bg-strong) !important;
   backdrop-filter: blur(24px) saturate(190%) !important;
   -webkit-backdrop-filter: blur(24px) saturate(190%) !important;
-  border: 1px solid var(--polyprism-palette-border-default) !important;
+  border: 1px solid color-mix(in srgb, var(--polyprism-palette-accent-primary) 24%, var(--polyprism-palette-border-default)) !important;
+  border-radius: 13px !important;
   box-shadow:
     inset 0 1px 0 var(--polyprism-optical-specular-edge-strong),
     var(--polyprism-optical-shadow-float) !important;
+}
+
+[role="listbox"]:not(:empty):not([data-polyprism-ui]):not([data-ag-plugin-ui]) {
+  padding: 5px !important;
+}
+
+[role="listbox"] [role="option"]:not([data-polyprism-ui]):not([data-ag-plugin-ui]) {
+  border-radius: 8px !important;
+  transition: background-color 120ms ease, box-shadow 140ms ease !important;
+}
+
+[role="listbox"] [role="option"][aria-selected="true"]:not([data-polyprism-ui]):not([data-ag-plugin-ui]),
+[role="listbox"] [role="option"][data-highlighted]:not([data-polyprism-ui]):not([data-ag-plugin-ui]),
+[role="listbox"] [role="option"]:not([data-polyprism-ui]):not([data-ag-plugin-ui]):hover {
+  background-color: color-mix(in srgb, var(--polyprism-palette-accent-primary) 16%, transparent) !important;
+  box-shadow: inset 2.5px 0 0 var(--polyprism-palette-accent-primary) !important;
+}
+
+.toast-viewport [role="status"]:not([data-polyprism-ui]):not([data-ag-plugin-ui]),
+.toast-viewport [data-toast]:not([data-polyprism-ui]):not([data-ag-plugin-ui]) {
+  background-color: color-mix(in srgb, var(--polyprism-palette-surface-elevated) 78%, transparent) !important;
+  backdrop-filter: blur(22px) saturate(185%) !important;
+  -webkit-backdrop-filter: blur(22px) saturate(185%) !important;
+  border: 1px solid color-mix(in srgb, var(--polyprism-palette-accent-primary) 26%, var(--polyprism-palette-border-default)) !important;
+  border-radius: 12px !important;
+  box-shadow:
+    inset 0 1px 0 var(--polyprism-optical-specular-edge-strong),
+    var(--polyprism-optical-shadow-float) !important;
+}
+
+[role="tooltip"]:not([data-polyprism-ui]):not([data-ag-plugin-ui]),
+[data-tooltip-content]:not([data-polyprism-ui]):not([data-ag-plugin-ui]),
+.react-tooltip:not([data-polyprism-ui]):not([data-ag-plugin-ui]) {
+  background-color: color-mix(in srgb, var(--polyprism-palette-surface-elevated) 84%, transparent) !important;
+  color: var(--polyprism-palette-text-primary) !important;
+  backdrop-filter: blur(18px) saturate(180%) !important;
+  -webkit-backdrop-filter: blur(18px) saturate(180%) !important;
+  border: 1px solid color-mix(in srgb, var(--polyprism-palette-accent-primary) 24%, var(--polyprism-palette-border-default)) !important;
+  border-radius: 9px !important;
+  box-shadow:
+    inset 0 1px 0 var(--polyprism-optical-specular-edge),
+    var(--polyprism-optical-shadow-card) !important;
 }
 
 /* Layer 4b: Prism liquid-glass Model Selector & Context Window / Quota popovers */

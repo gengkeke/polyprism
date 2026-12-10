@@ -39,7 +39,7 @@ node install.mjs install --theme ink --optical prism --backdrop gemini --beam al
 # 若当前窗口未开启调试端口，可平滑重启以激活 --remote-debugging-port=0
 node install.mjs relaunch
 
-# 3. 切换主题、动态背景（双子座/极光/星轨/光波）、输入框流光、动效强度，或导入 VS Code 主题
+# 3. 切换主题、动态背景（双子座/极光/星轨/光波）、输入框流光与动效强度
 node install.mjs theme list
 node install.mjs theme check
 node install.mjs theme use youlin
@@ -52,7 +52,6 @@ node install.mjs theme boot on --pack gemini # 可选：启用全屏开机动画
 node install.mjs theme home on              # 新对话空白页增强（动态问候 + 快捷提示词卡片）
 node install.mjs theme locale zh-CN         # Antigravity 原生界面无损汉化（zh-CN | en，支持 user/i18n.override.json 热覆盖）
 node install.mjs theme motion expressive
-node install.mjs theme import ./my-vscode-theme.jsonc --save
 
 # 4. 启动轻量后台自动重连守护进程或本地 Theme Studio 控制面板
 node install.mjs daemon start

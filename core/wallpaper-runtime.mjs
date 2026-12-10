@@ -60,6 +60,17 @@ export function clampWallpaperBlur(val) {
 }
 
 /**
+ * Clamp independent conversation scrim opacity (`0..0.85`).
+ * @param {unknown} val
+ * @returns {number}
+ */
+export function clampWallpaperScrim(val) {
+  const num = Number(val);
+  if (!Number.isFinite(num)) return 0;
+  return Number(Math.min(0.85, Math.max(0, num)).toFixed(2));
+}
+
+/**
  * Resolve wallpaper settings from user config.
  * @param {Record<string, any>} [config]
  */
@@ -72,6 +83,7 @@ export function resolveConfigWallpaper(config = {}) {
       : null,
     opacity: clampWallpaperOpacity(config.wallpaperOpacity ?? 0.72),
     blur: clampWallpaperBlur(config.wallpaperBlur ?? 0),
+    scrim: clampWallpaperScrim(config.wallpaperScrim ?? 0),
   };
 }
 
@@ -158,6 +170,7 @@ export function buildWallpaperRuntimeScript({
   pack = 'builtin',
   opacity = 0.72,
   blur = 0,
+  scrim = 0,
   appearance = 'dark',
   packMedia = {},
   customMediaUrl = null,
@@ -170,6 +183,7 @@ export function buildWallpaperRuntimeScript({
     pack: normalizeMediaPack(pack),
     opacity: clampWallpaperOpacity(opacity),
     blur: clampWallpaperBlur(blur),
+    scrim: clampWallpaperScrim(scrim),
     appearance: appearance === 'light' ? 'light' : 'dark',
     packMedia: packMedia && typeof packMedia === 'object' ? packMedia : {},
     customMediaUrl: typeof customMediaUrl === 'string' && customMediaUrl ? customMediaUrl : null,
@@ -198,6 +212,10 @@ export function buildWallpaperRuntimeScript({
     const n = Number(v);
     return Number.isFinite(n) ? Math.round(Math.min(24, Math.max(0, n))) : 0;
   };
+  const clampScrim = (v) => {
+    const n = Number(v);
+    return Number.isFinite(n) ? Number(Math.min(0.85, Math.max(0, n)).toFixed(2)) : 0;
+  };
 
   const markUi = (el) => {
     el.setAttribute('data-polyprism-ui', 'true');
@@ -215,6 +233,7 @@ export function buildWallpaperRuntimeScript({
     pack: normalizePack(initCfg.pack),
     opacity: clampOpacity(initCfg.opacity),
     blur: clampBlur(initCfg.blur),
+    scrim: clampScrim(initCfg.scrim),
     appearance: initCfg.appearance === 'light' ? 'light' : 'dark',
     packMedia: initCfg.packMedia || {},
     customMediaUrl: initCfg.customMediaUrl || null,
@@ -232,12 +251,19 @@ export function buildWallpaperRuntimeScript({
 
   const buildWpCss = () => {
     const op = clampOpacity(state.opacity);
-    const contentVeilPct = op >= 0.80 ? 0 : Math.round(((0.80 - op) / 0.70) * 14);
+    const userScrimPct = Math.round(clampScrim(state.scrim) * 100);
+    const autoVeilPct = op >= 0.80 ? 0 : Math.round(((0.80 - op) / 0.70) * 14);
+    const contentVeilPct = userScrimPct > 0 ? userScrimPct : autoVeilPct;
     const sidebarVeilPct = op >= 0.90 ? 0 : Math.round(((0.90 - op) / 0.80) * 36);
     const sidebarBlurPx = op >= 0.90 ? 0 : Math.round(((0.90 - op) / 0.80) * 14);
     const sidebarBorderPct = op >= 0.90 ? 22 : 45;
     const backdropOpacity = Number(Math.max(0.10, 0.55 - op * 0.45).toFixed(2));
     const sidebarBlurCss = sidebarBlurPx > 0 ? 'blur(' + sidebarBlurPx + 'px) saturate(135%)' : 'none';
+    const composerOuterPct = Math.round(52 - op * 22);
+    const composerInnerPct = Math.round(64 - op * 20);
+    const proseShadow = contentVeilPct < 20 && op >= 0.65
+      ? (state.appearance === 'light' ? '0 1px 2px rgba(255, 255, 255, 0.72)' : '0 1px 2px rgba(0, 0, 0, 0.55)')
+      : 'none';
 
     return \`
     [data-polyprism-wallpaper="true"] {
@@ -329,6 +355,28 @@ export function buildWallpaperRuntimeScript({
     html[data-polyprism-wallpaper="active"] [data-testid="conversation-view"] div.pointer-events-none[style*="linear-gradient"]:not([data-polyprism-ui]):not([data-ag-plugin-ui]) {
       background: transparent !important;
       background-image: none !important;
+    }
+    html[data-polyprism-wallpaper="active"] .surface-composer:not([data-polyprism-ui]):not([data-ag-plugin-ui]) {
+      background: color-mix(in srgb, var(--polyprism-palette-surface-panel) \${composerOuterPct}%, transparent) !important;
+      backdrop-filter: blur(22px) saturate(185%) !important;
+      -webkit-backdrop-filter: blur(22px) saturate(185%) !important;
+    }
+    html[data-polyprism-wallpaper="active"] .surface-composer-card:not([data-polyprism-ui]):not([data-ag-plugin-ui]),
+    html[data-polyprism-wallpaper="active"] [data-testid="agent-input-box"]:not([data-polyprism-ui]):not([data-ag-plugin-ui]) .surface-composer-card {
+      background-color: color-mix(in srgb, var(--polyprism-palette-surface-elevated) \${composerInnerPct}%, transparent) !important;
+      backdrop-filter: blur(22px) saturate(185%) !important;
+      -webkit-backdrop-filter: blur(22px) saturate(185%) !important;
+      box-shadow: inset 0 1px 0 var(--polyprism-optical-specular-edge-strong) !important;
+    }
+    html[data-polyprism-wallpaper="active"] [data-testid="conversation-view"] p:not([data-polyprism-ui]):not([data-ag-plugin-ui]),
+    html[data-polyprism-wallpaper="active"] [data-testid="conversation-view"] li:not([data-polyprism-ui]):not([data-ag-plugin-ui]),
+    html[data-polyprism-wallpaper="active"] [data-testid="conversation-view"] h1:not([data-polyprism-ui]):not([data-ag-plugin-ui]),
+    html[data-polyprism-wallpaper="active"] [data-testid="conversation-view"] h2:not([data-polyprism-ui]):not([data-ag-plugin-ui]),
+    html[data-polyprism-wallpaper="active"] [data-testid="conversation-view"] h3:not([data-polyprism-ui]):not([data-ag-plugin-ui]),
+    html[data-polyprism-wallpaper="active"] [data-testid="conversation-view"] h4:not([data-polyprism-ui]):not([data-ag-plugin-ui]),
+    html[data-polyprism-wallpaper="active"] [data-testid="conversation-view"] dt:not([data-polyprism-ui]):not([data-ag-plugin-ui]),
+    html[data-polyprism-wallpaper="active"] [data-testid="conversation-view"] dd:not([data-polyprism-ui]):not([data-ag-plugin-ui]) {
+      text-shadow: \${proseShadow};
     }
   \`;
   };
@@ -584,6 +632,7 @@ export function buildWallpaperRuntimeScript({
         pack: state.pack,
         opacity: state.opacity,
         blur: state.blur,
+        scrim: state.scrim,
         appearance: state.appearance,
         hasMedia: Boolean(resolveActiveMedia()),
         hasCustomMedia: Boolean(state.customFileBlobUrl || state.customMedia || state.customMediaUrl),
@@ -595,6 +644,7 @@ export function buildWallpaperRuntimeScript({
       if (next.pack !== undefined) state.pack = normalizePack(next.pack);
       if (next.opacity !== undefined) state.opacity = clampOpacity(next.opacity);
       if (next.blur !== undefined) state.blur = clampWallpaperBlurSafe(next.blur);
+      if (next.scrim !== undefined) state.scrim = clampScrim(next.scrim);
       if (next.appearance === 'light' || next.appearance === 'dark') {
         state.appearance = next.appearance;
       }

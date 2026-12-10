@@ -17,11 +17,11 @@ import {
   runThemeLocale,
   runThemeMotion,
   runThemeOptical,
+  runThemeSystem,
   runThemeUse,
   runThemeWallpaper,
   runVerify,
 } from '../../cli/lifecycle.mjs';
-import { importVsCodeTheme } from '../../core/import-vscode.mjs';
 import { listMediaPacks } from '../../core/media-packs.mjs';
 import { createMediaRequestHandler } from '../../core/media-server.mjs';
 import { auditThemeContrast, validateTheme } from '../../core/schema.mjs';
@@ -69,6 +69,8 @@ function sendJson(res, statusCode, payload) {
   const body = JSON.stringify(payload);
   res.writeHead(statusCode, {
     'Content-Type': 'application/json; charset=utf-8',
+    'Access-Control-Allow-Origin': '*',
+    'Access-Control-Allow-Headers': 'Content-Type',
     'Cache-Control': 'no-store',
   });
   res.end(body);
@@ -276,6 +278,7 @@ export async function createStudioServer({
           filePath: body.filePath,
           opacity: body.opacity,
           blur: body.blur,
+          scrim: body.scrim,
           noInject,
           userDir: resolvedUserDir,
           rootDir: resolvedRootDir,
@@ -327,25 +330,18 @@ export async function createStudioServer({
         return;
       }
 
-      if (method === 'POST' && urlPath === '/api/theme/import-vscode') {
+      if (method === 'POST' && urlPath === '/api/theme/system') {
         const body = await readJsonBody(req);
-        if (typeof body.content !== 'string' || !body.content.trim()) {
-          sendJson(res, 400, { error: 'Missing VS Code theme JSON/JSONC "content".' });
-          return;
-        }
-        const imported = importVsCodeTheme(body.content, {
-          id: body.id,
-          name: body.name,
-          autoFixContrast: body.autoFixContrast !== false,
+        const result = await runThemeSystem({
+          followSystem: typeof body.followSystem === 'boolean' ? body.followSystem : undefined,
+          lightTheme: body.lightTheme,
+          darkTheme: body.darkTheme,
+          noInject,
+          userDir: resolvedUserDir,
+          rootDir: resolvedRootDir,
+          adapter,
         });
-        let savedPath = null;
-        if (body.save) {
-          const paths = getUserPaths(resolvedUserDir);
-          await mkdir(paths.themesDir, { recursive: true });
-          savedPath = join(paths.themesDir, `${imported.theme.id}.json`);
-          await writeFile(savedPath, `${JSON.stringify(imported.theme, null, 2)}\n`, 'utf8');
-        }
-        sendJson(res, 200, { ...imported, savedPath });
+        sendJson(res, 200, result);
         return;
       }
 
