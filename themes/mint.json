@@ -1,0 +1,93 @@
+{
+  "id": "mint",
+  "name": "清露 · Mint",
+  "description": "Fresh morning-dew light celadon & mint glass surface with crisp forest-jade typography, airy aqua-mint prism rims, and clean daylight clarity.",
+  "appearance": "light",
+  "palette": {
+    "surface": {
+      "base": "#ECF8F1",
+      "panel": "#F4FBF7",
+      "elevated": "#FFFFFF",
+      "overlay": "#DEF2E7"
+    },
+    "text": {
+      "primary": "#10281E",
+      "secondary": "#2A4D3E",
+      "muted": "#4B7060"
+    },
+    "accent": {
+      "primary": "#117A54",
+      "hover": "#0C6344",
+      "foreground": "#FFFFFF"
+    },
+    "border": {
+      "subtle": "#D2EBD9",
+      "default": "#B5DEC4",
+      "strong": "#7BB895"
+    },
+    "status": {
+      "info": "#0284C7",
+      "success": "#117A54",
+      "warning": "#B45309",
+      "danger": "#DC2626"
+    },
+    "code": {
+      "background": "#E4F4EB",
+      "text": "#122C21"
+    }
+  },
+  "optical": {
+    "glassBg": "rgba(244, 251, 247, 0.68)",
+    "glassBgStrong": "rgba(255, 255, 255, 0.84)",
+    "sheetBg": "rgba(238, 249, 243, 0.60)",
+    "glassBlur": "20px",
+    "glassSaturate": "175%",
+    "specularEdge": "rgba(255, 255, 255, 0.92)",
+    "specularEdgeStrong": "rgba(255, 255, 255, 0.98)",
+    "grainOpacity": "0.018",
+    "ambientGlow": "radial-gradient(960px circle at 14% -10%, rgba(16, 185, 129, 0.11), transparent 56%), radial-gradient(780px circle at 88% -6%, rgba(52, 211, 153, 0.10), transparent 54%)",
+    "prismRim": "linear-gradient(135deg, rgba(255, 255, 255, 0.95) 0%, rgba(16, 185, 129, 0.24) 38%, rgba(110, 231, 183, 0.22) 72%, rgba(45, 212, 191, 0.24) 100%)",
+    "prismRimFocus": "linear-gradient(125deg, rgba(17, 122, 84, 0.84) 0%, rgba(16, 185, 129, 0.78) 48%, rgba(20, 184, 166, 0.74) 100%)",
+    "prismGradient": "linear-gradient(125deg, rgba(17, 122, 84, 0.32), rgba(16, 185, 129, 0.28), rgba(45, 212, 191, 0.26))",
+    "shadowCard": "0 10px 28px -10px rgba(16, 40, 30, 0.10), 0 2px 6px rgba(16, 40, 30, 0.04)",
+    "shadowFloat": "0 24px 52px -16px rgba(16, 40, 30, 0.16), 0 6px 14px rgba(17, 122, 84, 0.08)"
+  },
+  "syntax": {
+    "comment": "#587D6C",
+    "punctuation": "#4B7060",
+    "property": "#0E7490",
+    "deleted": "#DC2626",
+    "inserted": "#117A54",
+    "tag": "#0F766E",
+    "constant": "#6D28D9",
+    "number": "#B45309",
+    "string": "#15803D",
+    "attrName": "#0284C7",
+    "builtin": "#0D9488",
+    "operator": "#375E4D",
+    "variable": "#122C21",
+    "attrValue": "#117A54",
+    "keyword": "#0F766E",
+    "function": "#0369A1",
+    "className": "#B45309",
+    "regex": "#BE185D",
+    "defaultFg": "#122C21"
+  },
+  "typography": {
+    "sans": "\"Inter\", \"Segoe UI\", \"Microsoft YaHei UI\", system-ui, sans-serif",
+    "mono": "\"JetBrains Mono\", \"Cascadia Code\", \"Consolas\", monospace",
+    "baseSize": "13.5px",
+    "lineHeight": "1.55"
+  },
+  "geometry": {
+    "radiusSm": "6px",
+    "radiusMd": "10px",
+    "radiusLg": "14px",
+    "density": "comfortable"
+  },
+  "motion": {
+    "durationFast": "120ms",
+    "durationNormal": "220ms",
+    "easing": "cubic-bezier(0.22, 1, 0.36, 1)"
+  }
+}

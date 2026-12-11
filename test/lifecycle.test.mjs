@@ -39,7 +39,7 @@ test('lifecycle end-to-end: install -> theme use -> verify -> upgrade -> rollbac
     assert.equal(installed.ok, true);
     assert.equal(installed.themeId, 'nebula');
     assert.equal(installed.wcagPass, true);
-    assert.equal(installed.hostPlugin.themesCount, 4);
+    assert.equal(installed.hostPlugin.themesCount, 5);
     const deployedManifest = await readFile(join(pluginsRoot, 'polyprism', 'plugin.json'), 'utf8');
     assert.ok(deployedManifest.includes('"polyprism"'));
 
@@ -85,7 +85,7 @@ test('lifecycle end-to-end: install -> theme use -> verify -> upgrade -> rollbac
     const upgraded = await runUpgrade({ noInject: true, pluginsRoot, userDir });
     assert.equal(upgraded.ok, true);
     assert.ok(upgraded.snapshotId);
-    assert.equal(upgraded.hostPlugin.themesCount, 4);
+    assert.equal(upgraded.hostPlugin.themesCount, 5);
 
     // 5. Switch to glade, then roll back to snapshot (aurora)
     await runThemeUse({ themeId: 'glade', noInject: true, userDir });

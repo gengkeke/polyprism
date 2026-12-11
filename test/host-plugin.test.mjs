@@ -88,7 +88,7 @@ test('syncHostPlugin -> inspectHostPlugin -> prune stale -> removeHostPlugin & s
       platform: 'linux',
     });
     assert.equal(syncRes.ok, true);
-    assert.equal(syncRes.themesCount, 4);
+    assert.equal(syncRes.themesCount, 5);
     assert.equal(syncRes.sidecarCommand, 'node');
     assert.equal(existsSync(join(pluginDir, 'stale-file.txt')), false);
     assert.equal(existsSync(join(pluginDir, 'assets', 'logo.svg')), true);
@@ -105,7 +105,7 @@ test('syncHostPlugin -> inspectHostPlugin -> prune stale -> removeHostPlugin & s
     assert.equal(info.manifestValid, true);
     assert.equal(info.logoExists, true);
     assert.equal(info.skillExists, true);
-    assert.equal(info.themesCount, 4);
+    assert.equal(info.themesCount, 5);
     assert.equal(info.sidecarManifestExists, true);
     assert.equal(info.pointerRootMatches, true);
 
