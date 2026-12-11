@@ -220,7 +220,7 @@ function createHomeSandbox() {
 test('home runtime mounts hero and 4 prompt starter cards on empty .agy-home without auto-sending and unmounts on conversation', async () => {
   const script = buildHomeRuntimeScript({
     enabled: true,
-    themeName: 'Ink 双子玄紫',
+    themeName: '星穹 · Nebula',
     backdropMode: 'gemini',
     wallpaperMode: 'video',
   });

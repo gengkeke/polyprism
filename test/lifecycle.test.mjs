@@ -21,6 +21,7 @@ import { getUserPaths } from '../core/state.mjs';
 
 test('lifecycle end-to-end: install -> theme use -> verify -> upgrade -> rollback -> uninstall', async () => {
   const userDir = await mkdtemp(join(tmpdir(), 'polyprism-lifecycle-'));
+  const pluginsRoot = join(userDir, '_plugins');
   const paths = getUserPaths(userDir);
 
   try {
@@ -29,22 +30,26 @@ test('lifecycle end-to-end: install -> theme use -> verify -> upgrade -> rollbac
 
     // 1. Install
     const installed = await runInstall({
-      themeId: 'ink',
+      themeId: 'nebula',
       noLauncher: true,
       noInject: true,
+      pluginsRoot,
       userDir,
     });
     assert.equal(installed.ok, true);
-    assert.equal(installed.themeId, 'ink');
+    assert.equal(installed.themeId, 'nebula');
     assert.equal(installed.wcagPass, true);
+    assert.equal(installed.hostPlugin.themesCount, 4);
+    const deployedManifest = await readFile(join(pluginsRoot, 'polyprism', 'plugin.json'), 'utf8');
+    assert.ok(deployedManifest.includes('"polyprism"'));
 
-    // 2. Switch theme to youlin and update backdrop/vial
+    // 2. Switch theme to aurora and update backdrop/vial
     const switched = await runThemeUse({
-      themeId: 'youlin',
+      themeId: 'aurora',
       noInject: true,
       userDir,
     });
-    assert.equal(switched.activeTheme, 'youlin');
+    assert.equal(switched.activeTheme, 'aurora');
 
     const backdropRes = await runThemeBackdrop({ mode: 'waves', noInject: true, userDir });
     assert.equal(backdropRes.backdropMode, 'waves');
@@ -66,7 +71,7 @@ test('lifecycle end-to-end: install -> theme use -> verify -> upgrade -> rollbac
     // 3. Offline verify passes
     const verified = await runVerify({ live: false, userDir });
     assert.equal(verified.ok, true);
-    assert.equal(verified.activeTheme, 'youlin');
+    assert.equal(verified.activeTheme, 'aurora');
     assert.equal(verified.backdropMode, 'waves');
     assert.equal(verified.beamMode, 'active');
     assert.equal(verified.wallpaperMode, 'image');
@@ -76,22 +81,25 @@ test('lifecycle end-to-end: install -> theme use -> verify -> upgrade -> rollbac
     assert.equal(verified.locale, 'en');
     assert.equal(verified.customCssCheck.ok, true);
 
-    // 4. Upgrade creates a snapshot of youlin
-    const upgraded = await runUpgrade({ noInject: true, userDir });
+    // 4. Upgrade creates a snapshot of aurora and refreshes workbench plugin
+    const upgraded = await runUpgrade({ noInject: true, pluginsRoot, userDir });
     assert.equal(upgraded.ok, true);
     assert.ok(upgraded.snapshotId);
+    assert.equal(upgraded.hostPlugin.themesCount, 4);
 
-    // 5. Switch to caomo, then roll back to snapshot (youlin)
-    await runThemeUse({ themeId: 'caomo', noInject: true, userDir });
+    // 5. Switch to glade, then roll back to snapshot (aurora)
+    await runThemeUse({ themeId: 'glade', noInject: true, userDir });
     const rolledBack = await runRollback({
       snapshotId: upgraded.snapshotId,
       noInject: true,
       userDir,
     });
-    assert.equal(rolledBack.activeTheme, 'youlin');
+    assert.equal(rolledBack.activeTheme, 'aurora');
 
-    // 6. Uninstall without purge preserves user CSS rule while stripping Polyprism marker block
-    await runUninstall({ purgeUser: false, noInject: true, userDir });
+    // 6. Uninstall without purge preserves user CSS rule while stripping Polyprism marker block and removing workbench plugin
+    const uninstRes = await runUninstall({ purgeUser: false, noInject: true, pluginsRoot, userDir });
+    assert.equal(uninstRes.hostPlugin.removed, true);
+    await assert.rejects(() => access(join(pluginsRoot, 'polyprism', 'plugin.json')));
     const cssAfterUninstall = await readFile(paths.customCssPath, 'utf8');
     assert.ok(cssAfterUninstall.includes('.my-custom-user-rule { opacity: 0.99; }'));
     assert.equal(cssAfterUninstall.includes('__POLYPRISM_START__'), false);

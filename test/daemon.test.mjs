@@ -14,16 +14,16 @@ import { getUserPaths, loadConfig, saveConfig } from '../core/state.mjs';
 test('computeStateFingerprint detects config and customCss edits deterministically', async () => {
   const userDir = await mkdtemp(join(tmpdir(), 'polyprism-daemon-fp-'));
   try {
-    await saveConfig(userDir, { activeTheme: 'ink' });
+    await saveConfig(userDir, { activeTheme: 'nebula' });
     const fp1 = await computeStateFingerprint({ userDir });
     const fp2 = await computeStateFingerprint({ userDir });
     assert.equal(fp1.fingerprint, fp2.fingerprint);
-    assert.equal(fp1.activeTheme, 'ink');
+    assert.equal(fp1.activeTheme, 'nebula');
 
-    await saveConfig(userDir, { activeTheme: 'youlin' });
+    await saveConfig(userDir, { activeTheme: 'aurora' });
     const fp3 = await computeStateFingerprint({ userDir });
     assert.notEqual(fp3.fingerprint, fp1.fingerprint);
-    assert.equal(fp3.activeTheme, 'youlin');
+    assert.equal(fp3.activeTheme, 'aurora');
   } finally {
     await rm(userDir, { recursive: true, force: true });
   }
@@ -32,7 +32,7 @@ test('computeStateFingerprint detects config and customCss edits deterministical
 test('createAutoInjectDaemon.runOnce injects only new or stale-fingerprint targets', async () => {
   const userDir = await mkdtemp(join(tmpdir(), 'polyprism-daemon-run-'));
   try {
-    await saveConfig(userDir, { activeTheme: 'ink' });
+    await saveConfig(userDir, { activeTheme: 'nebula' });
 
     const injectCalls = [];
     let targets = [
@@ -90,7 +90,7 @@ test('createAutoInjectDaemon.runOnce injects only new or stale-fingerprint targe
     assert.equal(injectCalls[1].id, 't2');
 
     // Tick 4: config changes -> both targets re-injected
-    await saveConfig(userDir, { activeTheme: 'caomo' });
+    await saveConfig(userDir, { activeTheme: 'glade' });
     const r4 = await daemon.runOnce();
     assert.equal(r4.injected, 2);
     assert.equal(r4.skipped, 0);
@@ -159,7 +159,7 @@ test('unified daemon media+config gateway persists safe patches, rejects non-loo
   });
 
   try {
-    await saveConfig(userDir, { activeTheme: 'ink' });
+    await saveConfig(userDir, { activeTheme: 'nebula' });
     await daemon.start();
     const baseUrl = daemon.getMediaUrl();
     assert.ok(baseUrl && baseUrl.startsWith('http://127.0.0.1:'));
@@ -170,7 +170,7 @@ test('unified daemon media+config gateway persists safe patches, rejects non-loo
     assert.equal(getRes.status, 200);
     const getBody = await getRes.json();
     assert.equal(getBody.ok, true);
-    assert.equal(getBody.config.activeTheme, 'ink');
+    assert.equal(getBody.config.activeTheme, 'nebula');
 
     // 2. Non-loopback Origin is rejected with 403
     const badOriginRes = await fetch(`${baseUrl}/api/config/patch`, {
@@ -179,7 +179,7 @@ test('unified daemon media+config gateway persists safe patches, rejects non-loo
         'Content-Type': 'application/json',
         Origin: 'https://evil.example.com',
       },
-      body: JSON.stringify({ activeTheme: 'frost' }),
+      body: JSON.stringify({ activeTheme: 'mist' }),
     });
     assert.equal(badOriginRes.status, 403);
 
@@ -191,10 +191,10 @@ test('unified daemon media+config gateway persists safe patches, rejects non-loo
         Origin: 'https://127.0.0.1:57783',
       },
       body: JSON.stringify({
-        activeTheme: 'frost',
+        activeTheme: 'mist',
         followSystem: true,
-        lightTheme: 'caomo',
-        darkTheme: 'youlin',
+        lightTheme: 'glade',
+        darkTheme: 'aurora',
         wallpaperScrim: 0.25,
         wallpaperCustomPath: 'C:\\Windows\\System32\\calc.exe',
       }),
@@ -202,15 +202,15 @@ test('unified daemon media+config gateway persists safe patches, rejects non-loo
     assert.equal(patchRes.status, 200);
     const patchBody = await patchRes.json();
     assert.equal(patchBody.ok, true);
-    assert.equal(patchBody.config.activeTheme, 'frost');
+    assert.equal(patchBody.config.activeTheme, 'mist');
     assert.equal(patchBody.config.followSystem, true);
-    assert.equal(patchBody.config.lightTheme, 'caomo');
-    assert.equal(patchBody.config.darkTheme, 'youlin');
+    assert.equal(patchBody.config.lightTheme, 'glade');
+    assert.equal(patchBody.config.darkTheme, 'aurora');
     assert.equal(patchBody.config.wallpaperScrim, 0.25);
     assert.equal(patchBody.config.wallpaperCustomPath, null);
 
     const diskCfg = (await loadConfig(userDir)).config;
-    assert.equal(diskCfg.activeTheme, 'frost');
+    assert.equal(diskCfg.activeTheme, 'mist');
     assert.equal(diskCfg.wallpaperScrim, 0.25);
     assert.equal(diskCfg.wallpaperCustomPath, null);
 

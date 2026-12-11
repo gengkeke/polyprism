@@ -31,7 +31,7 @@ const EXPECTED_SYNTAX_VARS = [
 ];
 
 test('buildOpticalCss generates prism backdrop-filter, specular edge, and plugin UI exclusions', async () => {
-  const theme = JSON.parse(await readFile(join(ROOT_DIR, 'themes', 'ink.json'), 'utf8'));
+  const theme = JSON.parse(await readFile(join(ROOT_DIR, 'themes', 'nebula.json'), 'utf8'));
 
   const solidCss = buildOpticalCss(theme, 'solid');
   assert.ok(solidCss.includes('/* Polyprism optical: solid */'));
@@ -93,7 +93,7 @@ test('Antigravity tokens map --accent, --sidebar-secondary, and --onyx-selected 
 });
 
 test('compileTheme maps all 19 syntax tokens with !important and forces solid optical mode in safeMode', async () => {
-  const theme = JSON.parse(await readFile(join(ROOT_DIR, 'themes', 'ink.json'), 'utf8'));
+  const theme = JSON.parse(await readFile(join(ROOT_DIR, 'themes', 'nebula.json'), 'utf8'));
   const tokenMap = JSON.parse(
     await readFile(join(ROOT_DIR, 'hosts', 'antigravity', 'tokens.json'), 'utf8')
   );

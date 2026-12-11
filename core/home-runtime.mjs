@@ -17,13 +17,13 @@
  */
 export function buildHomeRuntimeScript({
   enabled = true,
-  themeName = 'Ink 双子玄紫',
+  themeName = '星穹 · Nebula',
   backdropMode = 'gemini',
   wallpaperMode = 'off',
 } = {}) {
   const payload = JSON.stringify({
     enabled: Boolean(enabled),
-    themeName: String(themeName || 'Ink 双子玄紫'),
+    themeName: String(themeName || '星穹 · Nebula'),
     backdropMode: String(backdropMode || 'gemini'),
     wallpaperMode: String(wallpaperMode || 'off'),
   });

@@ -22,12 +22,12 @@ test('loadConfig and saveConfig persist defaults and timestamps', async () => {
     assert.equal(initial.exists, false);
     assert.equal(initial.config.activeTheme, DEFAULT_CONFIG.activeTheme);
     assert.equal(initial.config.followSystem, false);
-    assert.equal(initial.config.lightTheme, 'frost');
-    assert.equal(initial.config.darkTheme, 'ink');
+    assert.equal(initial.config.lightTheme, 'mist');
+    assert.equal(initial.config.darkTheme, 'nebula');
     assert.equal(initial.config.backdropMode, 'gemini');
     assert.equal(initial.config.beamMode, 'always');
     assert.equal(initial.config.wallpaperMode, 'off');
-    assert.equal(initial.config.wallpaperPack, 'builtin');
+    assert.equal(initial.config.wallpaperPack, 'starwind');
     assert.equal(initial.config.wallpaperOpacity, 0.72);
     assert.equal(initial.config.wallpaperBlur, 0);
     assert.equal(initial.config.wallpaperScrim, 0);
@@ -36,14 +36,14 @@ test('loadConfig and saveConfig persist defaults and timestamps', async () => {
     assert.equal(initial.config.homeEnhance, true);
     assert.equal(initial.config.locale, 'zh-CN');
 
-    const saved = await saveConfig(dir, { activeTheme: 'youlin' });
-    assert.equal(saved.config.activeTheme, 'youlin');
+    const saved = await saveConfig(dir, { activeTheme: 'aurora' });
+    assert.equal(saved.config.activeTheme, 'aurora');
     assert.ok(saved.config.installedAt);
     assert.ok(saved.config.updatedAt);
 
     const reloaded = await loadConfig(dir);
     assert.equal(reloaded.exists, true);
-    assert.equal(reloaded.config.activeTheme, 'youlin');
+    assert.equal(reloaded.config.activeTheme, 'aurora');
     assert.equal(reloaded.config.installedAt, saved.config.installedAt);
   } finally {
     await rm(dir, { recursive: true, force: true });
@@ -82,12 +82,12 @@ test('syncCustomCss and clearCustomCss preserve user and sibling plugin CSS', as
 test('createSnapshot, listSnapshots, and restoreSnapshot round-trip state', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'polyprism-snap-'));
   try {
-    await saveConfig(dir, { activeTheme: 'ink' });
-    await syncCustomCss(dir, ':root { --theme: ink; }');
+    await saveConfig(dir, { activeTheme: 'nebula' });
+    await syncCustomCss(dir, ':root { --theme: nebula; }');
     const snap1 = await createSnapshot(dir, 'upgrade');
 
-    await saveConfig(dir, { activeTheme: 'frost' });
-    await syncCustomCss(dir, ':root { --theme: frost; }');
+    await saveConfig(dir, { activeTheme: 'mist' });
+    await syncCustomCss(dir, ':root { --theme: mist; }');
     const snap2 = await createSnapshot(dir, 'manual');
 
     const snaps = await listSnapshots(dir);
@@ -96,9 +96,9 @@ test('createSnapshot, listSnapshots, and restoreSnapshot round-trip state', asyn
     assert.equal(snaps[1].id, snap1.id);
 
     const restored = await restoreSnapshot(dir, snap1.id);
-    assert.equal(restored.config.activeTheme, 'ink');
+    assert.equal(restored.config.activeTheme, 'nebula');
     const css = await readFile(getUserPaths(dir).customCssPath, 'utf8');
-    assert.ok(css.includes('--theme: ink'));
+    assert.ok(css.includes('--theme: nebula'));
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

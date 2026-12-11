@@ -162,7 +162,7 @@ test('normalizeBackdropMode supports gemini default and buildBackdropCss keeps [
   assert.equal(normalizeBackdropMode('waves'), 'waves');
   assert.equal(normalizeBackdropMode('off'), 'off');
 
-  const theme = JSON.parse(await readFile(join(ROOT_DIR, 'themes', 'ink.json'), 'utf8'));
+  const theme = JSON.parse(await readFile(join(ROOT_DIR, 'themes', 'nebula.json'), 'utf8'));
 
   const offCss = buildBackdropCss(theme, 'off');
   assert.ok(offCss.includes('/* Polyprism backdrop: off */'));

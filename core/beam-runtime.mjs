@@ -41,13 +41,13 @@ export function resolveConfigBeamMode(config = {}) {
 export function buildBeamRuntimeScript({
   beamMode = 'always',
   appearance = 'dark',
-  themeId = 'ink',
+  themeId = 'nebula',
   accentColor = '#9D7BFF',
 } = {}) {
   const payload = JSON.stringify({
     beamMode: normalizeBeamMode(beamMode),
     appearance: appearance === 'light' ? 'light' : 'dark',
-    themeId: String(themeId || 'ink'),
+    themeId: String(themeId || 'nebula'),
     accentColor: String(accentColor || '#9D7BFF'),
   });
 
@@ -69,7 +69,7 @@ export function buildBeamRuntimeScript({
 
   const resolveGradientStops = (themeId, accentColor) => {
     const id = String(themeId || '').toLowerCase();
-    if (id.includes('youlin')) {
+    if (id.includes('aurora')) {
       return [
         { color: '#2DD4BF', opacity: '0' },
         { color: '#34D399', opacity: '0.65' },
@@ -78,7 +78,7 @@ export function buildBeamRuntimeScript({
         { color: '#38BDF8', opacity: '0' },
       ];
     }
-    if (id.includes('caomo')) {
+    if (id.includes('glade')) {
       return [
         { color: '#52A675', opacity: '0' },
         { color: '#2F6B48', opacity: '0.65' },
@@ -87,7 +87,7 @@ export function buildBeamRuntimeScript({
         { color: '#52A675', opacity: '0' },
       ];
     }
-    if (id.includes('frost')) {
+    if (id.includes('mist')) {
       return [
         { color: '#818CF8', opacity: '0' },
         { color: '#6D28D9', opacity: '0.68' },
@@ -96,7 +96,7 @@ export function buildBeamRuntimeScript({
         { color: '#60A5FA', opacity: '0' },
       ];
     }
-    if (id.includes('ink')) {
+    if (id.includes('nebula')) {
       return [
         { color: '#60A5FA', opacity: '0' },
         { color: '#9D7BFF', opacity: '0.70' },

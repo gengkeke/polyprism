@@ -4,9 +4,10 @@ import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { auditThemeContrast, contrastRatio, parseColor, validateTheme } from '../core/schema.mjs';
+import { loadThemeById } from '../core/themes.mjs';
 
 const ROOT_DIR = join(dirname(fileURLToPath(import.meta.url)), '..');
-const BUILTIN_IDS = ['ink', 'youlin', 'caomo', 'frost'];
+const BUILTIN_IDS = ['nebula', 'aurora', 'glade', 'mist'];
 
 test('all built-in themes pass schema validation and WCAG 2.1 AA contrast', async () => {
   for (const id of BUILTIN_IDS) {
@@ -37,7 +38,7 @@ test('validateTheme rejects missing fields and invalid appearance/colors', () =>
 });
 
 test('auditThemeContrast detects low-contrast color pairs', async () => {
-  const raw = await readFile(join(ROOT_DIR, 'themes', 'ink.json'), 'utf8');
+  const raw = await readFile(join(ROOT_DIR, 'themes', 'nebula.json'), 'utf8');
   const broken = JSON.parse(raw);
   broken.palette.text.primary = '#151B26';
 
@@ -48,7 +49,7 @@ test('auditThemeContrast detects low-contrast color pairs', async () => {
   assert.equal(primaryCheck.pass, false);
   assert.ok(primaryCheck.ratio < 4.5);
 
-  // Also ensure unreadable text.primary / surface.overlay is caught (frost regression guard)
+  // Also ensure unreadable text.primary / surface.overlay is caught (mist regression guard)
   const badOverlay = JSON.parse(raw);
   badOverlay.palette.surface.overlay = '#E2E8F0';
   const overlayAudit = auditThemeContrast(badOverlay);
@@ -64,4 +65,15 @@ test('parseColor and contrastRatio support hex and rgba values', () => {
   assert.equal(parsed.a, 0.5);
   const ratio = contrastRatio('#FFFFFF', '#000000');
   assert.equal(Math.round(ratio * 100) / 100, 21);
+});
+
+test('loadThemeById loads built-in themes cleanly', async () => {
+  const nebulaLoaded = await loadThemeById('nebula', { rootDir: ROOT_DIR });
+  assert.equal(nebulaLoaded.theme.id, 'nebula');
+  const mistLoaded = await loadThemeById('mist', { rootDir: ROOT_DIR });
+  assert.equal(mistLoaded.theme.id, 'mist');
+  const auroraLoaded = await loadThemeById('aurora', { rootDir: ROOT_DIR });
+  assert.equal(auroraLoaded.theme.id, 'aurora');
+  const gladeLoaded = await loadThemeById('glade', { rootDir: ROOT_DIR });
+  assert.equal(gladeLoaded.theme.id, 'glade');
 });

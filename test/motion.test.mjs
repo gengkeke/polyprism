@@ -9,7 +9,7 @@ import { buildMotionCss } from '../core/motion.mjs';
 const ROOT_DIR = join(dirname(fileURLToPath(import.meta.url)), '..');
 
 test('buildMotionCss handles off, subtle, and expressive with reduced-motion and plugin UI guards', async () => {
-  const theme = JSON.parse(await readFile(join(ROOT_DIR, 'themes', 'ink.json'), 'utf8'));
+  const theme = JSON.parse(await readFile(join(ROOT_DIR, 'themes', 'nebula.json'), 'utf8'));
 
   const offCss = buildMotionCss(theme, 'off');
   assert.ok(offCss.includes('--polyprism-motion-duration-fast: 0ms;'));
@@ -28,7 +28,7 @@ test('buildMotionCss handles off, subtle, and expressive with reduced-motion and
 });
 
 test('compileTheme respects motionLevel and forces motion off in safeMode', async () => {
-  const theme = JSON.parse(await readFile(join(ROOT_DIR, 'themes', 'ink.json'), 'utf8'));
+  const theme = JSON.parse(await readFile(join(ROOT_DIR, 'themes', 'nebula.json'), 'utf8'));
   const tokenMap = JSON.parse(
     await readFile(join(ROOT_DIR, 'hosts', 'antigravity', 'tokens.json'), 'utf8')
   );

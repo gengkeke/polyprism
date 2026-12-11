@@ -30,6 +30,12 @@ import {
   loadHostI18nDictionary,
   normalizeLocale,
 } from '../core/i18n-runtime.mjs';
+import {
+  inspectHostPlugin,
+  removeHostPlugin,
+  resolveHostPluginsDir,
+  syncHostPlugin,
+} from '../core/host-plugin.mjs';
 import { injectThemeToSession, removeFromSession, verifySession } from '../core/injector.mjs';
 import { MARKER_END, MARKER_START } from '../core/markers.mjs';
 import {
@@ -142,8 +148,8 @@ async function buildRuntimeExtras({
   homeEnhance = true,
   locale = 'zh-CN',
   followSystem = false,
-  lightTheme = 'frost',
-  darkTheme = 'ink',
+  lightTheme = 'mist',
+  darkTheme = 'nebula',
   safeMode = false,
   rootDir = DEFAULT_ROOT_DIR,
   userDir,
@@ -163,11 +169,11 @@ async function buildRuntimeExtras({
 
   const normalizedLocale = normalizeLocale(locale);
 
-  const wp = wallpaper ?? { mode: 'off', pack: 'builtin', customPath: null, opacity: 0.72, blur: 0, scrim: 0 };
+  const wp = wallpaper ?? { mode: 'off', pack: 'starwind', customPath: null, opacity: 0.72, blur: 0, scrim: 0 };
   const packs = await listMediaPacks({ userDir, rootDir });
   const needsMediaServer =
     allowMediaServer &&
-    ((wp.mode !== 'off' && (wp.pack !== 'builtin' || wp.mode === 'video' || wp.mode === 'custom')) ||
+    ((wp.mode !== 'off' && (wp.pack !== 'starwind' || wp.mode === 'video' || wp.mode === 'custom')) ||
       Boolean(bootEnabled));
 
   let mediaBaseUrl = null;
@@ -221,8 +227,8 @@ async function buildRuntimeExtras({
       homeEnhance,
       locale: normalizedLocale,
       followSystem: Boolean(followSystem),
-      lightTheme: typeof lightTheme === 'string' && lightTheme ? lightTheme : 'frost',
-      darkTheme: typeof darkTheme === 'string' && darkTheme ? darkTheme : 'ink',
+      lightTheme: typeof lightTheme === 'string' && lightTheme ? lightTheme : 'mist',
+      darkTheme: typeof darkTheme === 'string' && darkTheme ? darkTheme : 'nebula',
       apiUrl: mediaBaseUrl || undefined,
     });
   }
@@ -332,8 +338,8 @@ async function injectCompiledLive({
     if (effectiveBootVol === undefined) effectiveBootVol = clampBootVolume(cur.bootVolume ?? 0.8);
     if (effectiveLocale === undefined) effectiveLocale = normalizeLocale(cur.locale);
     if (effectiveFollowSystem === undefined) effectiveFollowSystem = Boolean(cur.followSystem);
-    if (effectiveLightTheme === undefined) effectiveLightTheme = cur.lightTheme || 'frost';
-    if (effectiveDarkTheme === undefined) effectiveDarkTheme = cur.darkTheme || 'ink';
+    if (effectiveLightTheme === undefined) effectiveLightTheme = cur.lightTheme || 'mist';
+    if (effectiveDarkTheme === undefined) effectiveDarkTheme = cur.darkTheme || 'nebula';
   }
 
   const extras = await buildRuntimeExtras({
@@ -434,18 +440,29 @@ async function withLiveSessions(adapter, fn) {
 }
 
 /**
+ * Resolve target plugins directory while isolating test runs that override `userDir`.
+ * @param {{ pluginsRoot?: string | null, userDir?: string, noPlugin?: boolean }} opts
+ * @returns {string | null}
+ */
+function resolveEffectivePluginsRoot({ pluginsRoot, userDir, noPlugin = false }) {
+  if (noPlugin) return null;
+  if (pluginsRoot !== undefined) return pluginsRoot;
+  return userDir ? null : resolveHostPluginsDir();
+}
+
+/**
  * Install Polyprism: validate/compile theme, write user config & custom.css,
- * optionally configure host launchers, and live-inject over CDP if reachable.
+ * deploy Antigravity workbench plugin bundle, optionally configure host launchers, and live-inject over CDP if reachable.
  */
 export async function runInstall({
-  themeId = 'ink',
+  themeId = 'nebula',
   safeMode = false,
   motionLevel = 'subtle',
   opticalMode = 'prism',
   backdropMode = 'gemini',
   beamMode = 'always',
   wallpaperMode = 'off',
-  wallpaperPack = 'builtin',
+  wallpaperPack = 'starwind',
   wallpaperCustomPath = null,
   wallpaperOpacity = 0.72,
   wallpaperBlur = 0,
@@ -456,8 +473,10 @@ export async function runInstall({
   locale = 'zh-CN',
   noLauncher = false,
   includeIde = false,
+  noPlugin = false,
   noInject = false,
   dryRun = false,
+  pluginsRoot,
   userDir,
   rootDir = DEFAULT_ROOT_DIR,
   adapter = antigravityAdapter,
@@ -528,6 +547,16 @@ export async function runInstall({
     launcherReport = { skipped: false, ...patched };
   }
 
+  const effectivePluginsRoot = resolveEffectivePluginsRoot({ pluginsRoot, userDir, noPlugin });
+  const hostPlugin = effectivePluginsRoot
+    ? await syncHostPlugin({
+        rootDir,
+        userDir: resolvedUserDir,
+        pluginsRoot: effectivePluginsRoot,
+        dryRun,
+      })
+    : { skipped: true };
+
   let injectionStatus = dryRun ? 'dry_run' : noInject ? 'skipped' : 'pending_relaunch';
   let liveTargets = [];
   if (!dryRun && !noInject) {
@@ -578,6 +607,7 @@ export async function runInstall({
     configPath: configResult?.configPath ?? paths.configPath,
     customCssPath: cssResult?.customCssPath ?? paths.customCssPath,
     launcher: launcherReport,
+    hostPlugin,
     injectionStatus,
     liveTargets,
   };
@@ -687,7 +717,7 @@ export async function runThemeMotion({
   }
   const resolvedUserDir = userDir ? resolve(userDir) : getUserPaths().userDir;
   const { config: current } = await loadConfig(resolvedUserDir);
-  const activeTheme = current.activeTheme || 'ink';
+  const activeTheme = current.activeTheme || 'nebula';
   const opticalMode = resolveConfigOpticalMode(current);
   const backdropMode = resolveConfigBackdropMode(current);
   const beamMode = resolveConfigBeamMode(current);
@@ -759,7 +789,7 @@ export async function runThemeOptical({
   }
   const resolvedUserDir = userDir ? resolve(userDir) : getUserPaths().userDir;
   const { config: current } = await loadConfig(resolvedUserDir);
-  const activeTheme = current.activeTheme || 'ink';
+  const activeTheme = current.activeTheme || 'nebula';
   const motionLevel = resolveConfigMotionLevel(current);
   const backdropMode = resolveConfigBackdropMode(current);
   const beamMode = resolveConfigBeamMode(current);
@@ -829,7 +859,7 @@ export async function runThemeBackdrop({
   }
   const resolvedUserDir = userDir ? resolve(userDir) : getUserPaths().userDir;
   const { config: current } = await loadConfig(resolvedUserDir);
-  const activeTheme = current.activeTheme || 'ink';
+  const activeTheme = current.activeTheme || 'nebula';
   const motionLevel = resolveConfigMotionLevel(current);
   const opticalMode = resolveConfigOpticalMode(current);
   const beamMode = resolveConfigBeamMode(current);
@@ -899,7 +929,7 @@ export async function runThemeBeam({
   const nextBeamMode = /** @type {'always' | 'active' | 'off'} */ (mode);
   const resolvedUserDir = userDir ? resolve(userDir) : getUserPaths().userDir;
   const { config: current } = await loadConfig(resolvedUserDir);
-  const activeTheme = current.activeTheme || 'ink';
+  const activeTheme = current.activeTheme || 'nebula';
   const motionLevel = resolveConfigMotionLevel(current);
   const opticalMode = resolveConfigOpticalMode(current);
   const backdropMode = resolveConfigBackdropMode(current);
@@ -988,7 +1018,7 @@ export async function runThemeWallpaper({
     throw new Error('Custom wallpaper mode requires a valid file path (--file <path>).');
   }
 
-  const activeTheme = current.activeTheme || 'ink';
+  const activeTheme = current.activeTheme || 'nebula';
   const motionLevel = resolveConfigMotionLevel(current);
   const opticalMode = resolveConfigOpticalMode(current);
   const backdropMode = resolveConfigBackdropMode(current);
@@ -1087,7 +1117,7 @@ export async function runThemeBoot({
   const nextVolume = volume !== undefined ? clampBootVolume(volume) : clampBootVolume(current.bootVolume ?? 0.8);
   const nextBootEnabled = act === 'replay' ? (current.bootEnabled ?? true) : act === 'on';
 
-  const activeTheme = current.activeTheme || 'ink';
+  const activeTheme = current.activeTheme || 'nebula';
   const motionLevel = resolveConfigMotionLevel(current);
   const opticalMode = resolveConfigOpticalMode(current);
   const backdropMode = resolveConfigBackdropMode(current);
@@ -1170,7 +1200,7 @@ export async function runThemeHome({
   const nextEnabled = Boolean(enabled);
   const resolvedUserDir = userDir ? resolve(userDir) : getUserPaths().userDir;
   const { config: current } = await loadConfig(resolvedUserDir);
-  const activeTheme = current.activeTheme || 'ink';
+  const activeTheme = current.activeTheme || 'nebula';
   const motionLevel = resolveConfigMotionLevel(current);
   const opticalMode = resolveConfigOpticalMode(current);
   const backdropMode = resolveConfigBackdropMode(current);
@@ -1236,7 +1266,7 @@ export async function runThemeLocale({
   const nextLocale = normalizeLocale(locale);
   const resolvedUserDir = userDir ? resolve(userDir) : getUserPaths().userDir;
   const { config: current } = await loadConfig(resolvedUserDir);
-  const activeTheme = current.activeTheme || 'ink';
+  const activeTheme = current.activeTheme || 'nebula';
   const motionLevel = resolveConfigMotionLevel(current);
   const opticalMode = resolveConfigOpticalMode(current);
   const backdropMode = resolveConfigBackdropMode(current);
@@ -1307,8 +1337,10 @@ export async function runThemeSystem({
 
   const nextFollowSystem =
     followSystem !== undefined ? Boolean(followSystem) : Boolean(current.followSystem);
-  const nextLightTheme = lightTheme !== undefined ? String(lightTheme) : (current.lightTheme || 'frost');
-  const nextDarkTheme = darkTheme !== undefined ? String(darkTheme) : (current.darkTheme || 'ink');
+  const nextLightTheme =
+    lightTheme !== undefined ? String(lightTheme).trim() : (current.lightTheme || 'mist');
+  const nextDarkTheme =
+    darkTheme !== undefined ? String(darkTheme).trim() : (current.darkTheme || 'nebula');
 
   const [{ theme: lt }, { theme: dt }] = await Promise.all([
     loadThemeById(nextLightTheme, { rootDir, userDir: resolvedUserDir }),
@@ -1321,7 +1353,7 @@ export async function runThemeSystem({
     throw new Error(`darkTheme "${nextDarkTheme}" must have appearance "dark" (got "${dt.appearance}").`);
   }
 
-  const activeTheme = current.activeTheme || 'ink';
+  const activeTheme = current.activeTheme || 'nebula';
   const motionLevel = resolveConfigMotionLevel(current);
   const opticalMode = resolveConfigOpticalMode(current);
   const backdropMode = resolveConfigBackdropMode(current);
@@ -1550,18 +1582,20 @@ export async function runRelaunch({ dryRun = false, adapter = antigravityAdapter
 
 /**
  * Snapshot current user state, recompile active theme with latest core/host tokens,
- * and hot-reload CDP sessions if running.
+ * refresh the Antigravity workbench plugin bundle, and hot-reload CDP sessions if running.
  */
 export async function runUpgrade({
+  noPlugin = false,
   noInject = false,
   dryRun = false,
+  pluginsRoot,
   userDir,
   rootDir = DEFAULT_ROOT_DIR,
   adapter = antigravityAdapter,
 } = {}) {
   const resolvedUserDir = userDir ? resolve(userDir) : getUserPaths().userDir;
   const { exists, config } = await loadConfig(resolvedUserDir);
-  const themeId = config.activeTheme || 'ink';
+  const themeId = config.activeTheme || 'nebula';
   const motionLevel = resolveConfigMotionLevel(config);
   const opticalMode = resolveConfigOpticalMode(config);
   const backdropMode = resolveConfigBackdropMode(config);
@@ -1581,6 +1615,15 @@ export async function runUpgrade({
   });
 
   if (dryRun) {
+    const effectivePluginsRoot = resolveEffectivePluginsRoot({ pluginsRoot, userDir, noPlugin });
+    const hostPlugin = effectivePluginsRoot
+      ? await syncHostPlugin({
+          rootDir,
+          userDir: resolvedUserDir,
+          pluginsRoot: effectivePluginsRoot,
+          dryRun: true,
+        })
+      : { skipped: true };
     return {
       ok: true,
       dryRun: true,
@@ -1592,6 +1635,7 @@ export async function runUpgrade({
       backdropMode,
       beamMode,
       snapshotId: null,
+      hostPlugin,
       injectionStatus: 'dry_run',
       liveTargets: [],
     };
@@ -1600,6 +1644,16 @@ export async function runUpgrade({
   const snapshot = await createSnapshot(resolvedUserDir, 'upgrade');
   await saveConfig(resolvedUserDir, { activeTheme: compiled.themeId });
   await syncCustomCss(resolvedUserDir, compiled.mainCss);
+
+  const effectivePluginsRoot = resolveEffectivePluginsRoot({ pluginsRoot, userDir, noPlugin });
+  const hostPlugin = effectivePluginsRoot
+    ? await syncHostPlugin({
+        rootDir,
+        userDir: resolvedUserDir,
+        pluginsRoot: effectivePluginsRoot,
+        dryRun: false,
+      })
+    : { skipped: true };
 
   let injectionStatus = noInject ? 'skipped' : 'offline';
   let liveTargets = [];
@@ -1625,6 +1679,7 @@ export async function runUpgrade({
     dryRun: false,
     activeTheme: compiled.themeId,
     snapshotId: snapshot.id,
+    hostPlugin,
     injectionStatus,
     liveTargets,
   };
@@ -1724,13 +1779,15 @@ export async function runRollback({
 
 /**
  * Uninstall Polyprism cleanly: stop daemon if running, remove live CDP styles,
- * strip custom.css marker block, restore backed-up host launchers byte-for-byte,
- * and optionally purge `user/` state.
+ * strip custom.css marker block, remove Antigravity workbench plugin bundle,
+ * restore backed-up host launchers byte-for-byte, and optionally purge `user/` state.
  */
 export async function runUninstall({
   purgeUser = false,
+  noPlugin = false,
   noInject = false,
   dryRun = false,
+  pluginsRoot,
   userDir,
   adapter = antigravityAdapter,
 } = {}) {
@@ -1756,6 +1813,11 @@ export async function runUninstall({
     dryRun,
   });
 
+  const effectivePluginsRoot = resolveEffectivePluginsRoot({ pluginsRoot, userDir, noPlugin });
+  const hostPlugin = effectivePluginsRoot
+    ? await removeHostPlugin({ pluginsRoot: effectivePluginsRoot, dryRun })
+    : { skipped: true };
+
   let purgeResult = null;
   if (purgeUser && !dryRun) {
     purgeResult = await purgeUserState(resolvedUserDir);
@@ -1769,6 +1831,45 @@ export async function runUninstall({
     liveTargets,
     cssResult,
     launcherRestore,
+    hostPlugin,
     purgeResult,
   };
+}
+
+/**
+ * Deploy or refresh Polyprism in Antigravity's native Plugin Workbench (`~/.gemini/config/plugins/polyprism`).
+ */
+export async function runPluginInstall({
+  dryRun = false,
+  rootDir = DEFAULT_ROOT_DIR,
+  userDir,
+  pluginsRoot = resolveHostPluginsDir(),
+} = {}) {
+  const resolvedUserDir = userDir ? resolve(userDir) : getUserPaths().userDir;
+  return syncHostPlugin({
+    rootDir,
+    userDir: resolvedUserDir,
+    pluginsRoot,
+    dryRun,
+  });
+}
+
+/**
+ * Inspect Polyprism's Antigravity Plugin Workbench status and Sidecar runtime health.
+ */
+export async function runPluginStatus({
+  rootDir = DEFAULT_ROOT_DIR,
+  pluginsRoot = resolveHostPluginsDir(),
+} = {}) {
+  return inspectHostPlugin({ rootDir, pluginsRoot });
+}
+
+/**
+ * Remove Polyprism from Antigravity's native Plugin Workbench without deleting user theme config.
+ */
+export async function runPluginUninstall({
+  dryRun = false,
+  pluginsRoot = resolveHostPluginsDir(),
+} = {}) {
+  return removeHostPlugin({ pluginsRoot, dryRun });
 }

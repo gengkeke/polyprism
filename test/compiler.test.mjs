@@ -9,14 +9,14 @@ import { MARKER_END, MARKER_START, removeMarkerBlock, upsertMarkerBlock } from '
 const ROOT_DIR = join(dirname(fileURLToPath(import.meta.url)), '..');
 
 test('compileTheme outputs mainCss, shadowCss, antiFoucBg, and respects safeMode', async () => {
-  const theme = JSON.parse(await readFile(join(ROOT_DIR, 'themes', 'ink.json'), 'utf8'));
+  const theme = JSON.parse(await readFile(join(ROOT_DIR, 'themes', 'nebula.json'), 'utf8'));
   const tokenMap = JSON.parse(
     await readFile(join(ROOT_DIR, 'hosts', 'antigravity', 'tokens.json'), 'utf8')
   );
   const patchesCss = '/* custom-patch-sentinel */\nbody { letter-spacing: 0.01em; }';
 
   const normal = compileTheme({ theme, tokenMap, patchesCss, safeMode: false });
-  assert.equal(normal.themeId, 'ink');
+  assert.equal(normal.themeId, 'nebula');
   assert.equal(normal.appearance, 'dark');
   assert.equal(normal.antiFoucBg, theme.palette.surface.base);
   assert.ok(normal.stats.mappedHostVarCount > 0);

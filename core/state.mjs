@@ -7,6 +7,7 @@ import { copyFile, mkdir, readdir, readFile, rename, rm, writeFile } from 'node:
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { removeMarkerBlock, upsertMarkerBlock } from './markers.mjs';
+import { DEFAULT_DARK_THEME_ID, DEFAULT_LIGHT_THEME_ID } from './themes.mjs';
 
 const DEFAULT_USER_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'user');
 
@@ -15,10 +16,10 @@ export const CONFIG_SCHEMA_VERSION = 1;
 export const DEFAULT_CONFIG = Object.freeze({
   schemaVersion: CONFIG_SCHEMA_VERSION,
   host: 'antigravity',
-  activeTheme: 'ink',
+  activeTheme: DEFAULT_DARK_THEME_ID,
   followSystem: false,
-  lightTheme: 'frost',
-  darkTheme: 'ink',
+  lightTheme: DEFAULT_LIGHT_THEME_ID,
+  darkTheme: DEFAULT_DARK_THEME_ID,
   safeMode: false,
   motionEnabled: true,
   motionLevel: 'subtle',
@@ -26,7 +27,7 @@ export const DEFAULT_CONFIG = Object.freeze({
   backdropMode: 'gemini',
   beamMode: 'always',
   wallpaperMode: 'off',
-  wallpaperPack: 'builtin',
+  wallpaperPack: 'starwind',
   wallpaperCustomPath: null,
   wallpaperOpacity: 0.72,
   wallpaperBlur: 0,

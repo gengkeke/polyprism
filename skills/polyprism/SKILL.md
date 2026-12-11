@@ -5,7 +5,7 @@ description: Manage Polyprism cross-host visual themes, adjust motion levels, la
 
 # Polyprism Skill
 
-Use this skill when the user wants to inspect Antigravity's theming environment, install or switch Polyprism themes (`ink`, `youlin`, `caomo`, `frost`, or custom `user/themes/*.json`), configure optical/backdrop/beam/wallpaper/home/motion options, manage the reconnect daemon, open the Sidecar Theme Studio, diagnose style conflicts, or cleanly uninstall.
+Use this skill when the user wants to inspect Antigravity's theming environment, install or switch Polyprism themes (`nebula`, `aurora`, `glade`, `mist`, plus custom `user/themes/*.json`), configure optical/backdrop/beam/wallpaper/home/motion options, manage the reconnect daemon, open the Sidecar Theme Studio, diagnose style conflicts, or cleanly uninstall.
 
 ## Conversational Workflows
 
@@ -17,7 +17,7 @@ Use this skill when the user wants to inspect Antigravity's theming environment,
 
 2. **Install & Relaunch (Cross-Platform Launchers)**
    ```bash
-   node install.mjs install --theme ink [--optical prism] [--backdrop gemini] [--beam always] [--motion subtle] [--dry-run] [--no-launcher] [--include-ide]
+   node install.mjs install --theme nebula [--optical prism] [--backdrop gemini] [--beam always] [--motion subtle] [--dry-run] [--no-launcher] [--include-ide]
    node install.mjs relaunch [--dry-run]
    ```
 
@@ -30,21 +30,21 @@ Use this skill when the user wants to inspect Antigravity's theming environment,
    node install.mjs theme backdrop <off|gemini|aurora|starfield|waves> [--dry-run]
    node install.mjs theme beam <always|active|off> [--dry-run]
    node install.mjs media list
-   node install.mjs media fetch <gemini|deepseek|claude|codex> [--only <preview,loop,intro>]
-   node install.mjs theme wallpaper <off|image|video|custom> [--pack <builtin|gemini|deepseek|claude|codex>] [--file <path>] [--opacity <n>] [--blur <n>] [--dry-run]
-   node install.mjs theme boot <on|off|replay> [--pack <builtin|gemini|deepseek|claude|codex>] [--volume <0-1>] [--dry-run]
+   node install.mjs theme wallpaper <off|image|video|custom> [--pack <starwind|gemini|deepseek|claude|codex>] [--file <path>] [--opacity <n>] [--blur <n>] [--dry-run]
+   node install.mjs theme boot <on|off|replay> [--pack <starwind|gemini|deepseek|claude|codex>] [--volume <0-1>] [--dry-run]
    node install.mjs theme home <on|off> [--dry-run]
    node install.mjs theme locale <zh-CN|en> [--dry-run]
    node install.mjs theme motion <off|subtle|expressive> [--dry-run]
    node install.mjs theme compile <id> [--optical <level>] [--backdrop <mode>] [--motion <level>] [--safe-mode]
    ```
 
-4. **Background Daemon & Sidecar Theme Studio**
+4. **Antigravity Plugin Workbench, Background Daemon & Sidecar Theme Studio**
    ```bash
+   node install.mjs plugin <install|sync|status|uninstall> [--dry-run]
    node install.mjs daemon <start|stop|status>
    node install.mjs studio [--port 47119] [--watch]
    ```
-   Also bundled natively as an Antigravity sidecar at `sidecars/studio/sidecar.json`.
+   Also bundled natively as an Antigravity sidecar at `sidecars/studio/sidecar.json` (deployed to `~/.gemini/config/plugins/polyprism` with logo, Skill, native themes, and Sidecar Web UI).
 
 5. **Verify, Upgrade, Rollback & Uninstall**
    ```bash

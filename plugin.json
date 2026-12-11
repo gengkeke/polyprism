@@ -1,12 +1,18 @@
 {
   "name": "polyprism",
+  "displayName": "Polyprism 多棱镜",
   "version": "0.1.0",
-  "displayName": "Polyprism",
-  "description": "Cross-host visual skins and semantic design-token theming for Antigravity and AI-native dev tools.",
+  "description": "Cross-host visual skins, dynamic wallpapers, prism glass UI, native themes & Sidecar Theme Studio for Antigravity.",
   "logo": "assets/logo.svg",
+  "author": {
+    "name": "Polyprism",
+    "url": "https://github.com/gengkeke/polyprism"
+  },
+  "homepage": "https://github.com/gengkeke/polyprism",
+  "repository": "https://github.com/gengkeke/polyprism",
   "suggestedPrompts": [
     "Run Polyprism doctor and probe to inspect Antigravity environment and CSS variables",
     "List all Polyprism themes and run WCAG contrast validation",
-    "Compile the Ink theme for Antigravity and report mapped variables"
+    "Compile the Nebula theme for Antigravity and report mapped variables"
   ]
 }

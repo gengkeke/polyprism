@@ -158,7 +158,7 @@ test('beam runtime mounts pure-DOM SVG perimeter arcs on .surface-composer and c
   const script = buildBeamRuntimeScript({
     beamMode: 'always',
     appearance: 'dark',
-    themeId: 'ink',
+    themeId: 'nebula',
     accentColor: '#9D7BFF',
   });
   assert.equal(script.includes('innerHTML'), false);
@@ -181,9 +181,9 @@ test('beam runtime mounts pure-DOM SVG perimeter arcs on .surface-composer and c
   assert.ok(paths[0].getAttribute('d').startsWith('M '));
 
   // Switch to active mode updates attribute in-place
-  sandbox.__POLYPRISM_BEAM__.update({ beamMode: 'active', themeId: 'youlin' });
+  sandbox.__POLYPRISM_BEAM__.update({ beamMode: 'active', themeId: 'aurora' });
   assert.equal(svg.getAttribute('data-mode'), 'active');
-  assert.equal(svg.getAttribute('data-theme'), 'youlin');
+  assert.equal(svg.getAttribute('data-theme'), 'aurora');
 
   // Switch to off removes all beam DOM and styles
   sandbox.__POLYPRISM_BEAM__.update({ beamMode: 'off' });

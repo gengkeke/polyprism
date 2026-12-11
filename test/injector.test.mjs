@@ -261,7 +261,7 @@ test('bootstrap script injects anti-FOUC bg, shadow styles, ignores font-size mu
   const { sandbox, document, body, MockElement } = createMockDomSandbox();
 
   const script = buildAntiFoucBootstrapScript({
-    themeId: 'ink',
+    themeId: 'nebula',
     antiFoucBg: '#0B0F17',
     mainCss: ':root { --background: #0B0F17; }',
     shadowCss: ':host { color: #F1F5F9; }',
@@ -279,7 +279,7 @@ test('bootstrap script injects anti-FOUC bg, shadow styles, ignores font-size mu
   assert.ok(styleEl);
   assert.equal(styleEl.getAttribute('data-polyprism-ui'), 'true');
   assert.equal(styleEl.getAttribute('data-ag-plugin-ui'), 'true');
-  assert.equal(styleEl.getAttribute('data-polyprism-theme'), 'ink');
+  assert.equal(styleEl.getAttribute('data-polyprism-theme'), 'nebula');
 
   // attachShadow hook should inject shadow CSS asynchronously via microtask
   const hostEl = new MockElement('div');
@@ -334,17 +334,17 @@ test('inAppUiScript mounts strictly inside Settings Appearance card (no sidebar 
   settingsModal.appendChild(agyCard);
   body.appendChild(settingsModal);
 
-  const ink = JSON.parse(await readFile(join(ROOT_DIR, 'themes', 'ink.json'), 'utf8'));
-  const youlin = JSON.parse(await readFile(join(ROOT_DIR, 'themes', 'youlin.json'), 'utf8'));
-  const caomo = JSON.parse(await readFile(join(ROOT_DIR, 'themes', 'caomo.json'), 'utf8'));
-  const frost = JSON.parse(await readFile(join(ROOT_DIR, 'themes', 'frost.json'), 'utf8'));
+  const nebula = JSON.parse(await readFile(join(ROOT_DIR, 'themes', 'nebula.json'), 'utf8'));
+  const aurora = JSON.parse(await readFile(join(ROOT_DIR, 'themes', 'aurora.json'), 'utf8'));
+  const glade = JSON.parse(await readFile(join(ROOT_DIR, 'themes', 'glade.json'), 'utf8'));
+  const mist = JSON.parse(await readFile(join(ROOT_DIR, 'themes', 'mist.json'), 'utf8'));
   const tokenMap = JSON.parse(await readFile(join(ROOT_DIR, 'hosts', 'antigravity', 'tokens.json'), 'utf8'));
-  const catalog = buildThemeCatalog({ themes: [ink, youlin, caomo, frost], tokenMap, patchesCss: '' });
-  const compiled = compileTheme({ theme: ink, tokenMap, opticalMode: 'prism', backdropMode: 'gemini', motionLevel: 'subtle' });
+  const catalog = buildThemeCatalog({ themes: [nebula, aurora, glade, mist], tokenMap, patchesCss: '' });
+  const compiled = compileTheme({ theme: nebula, tokenMap, opticalMode: 'prism', backdropMode: 'gemini', motionLevel: 'subtle' });
 
   const inAppUiScript = buildInAppUiScript({
     catalog,
-    activeThemeId: 'ink',
+    activeThemeId: 'nebula',
     opticalMode: 'prism',
     backdropMode: 'gemini',
     beamMode: 'always',
@@ -352,7 +352,7 @@ test('inAppUiScript mounts strictly inside Settings Appearance card (no sidebar 
   });
 
   const bootstrap = buildAntiFoucBootstrapScript({
-    themeId: 'ink',
+    themeId: 'nebula',
     antiFoucBg: compiled.antiFoucBg,
     mainCss: compiled.mainCss,
     shadowCss: compiled.shadowCss,
@@ -376,19 +376,19 @@ test('inAppUiScript mounts strictly inside Settings Appearance card (no sidebar 
   assert.equal(card.querySelector('[data-pp-motion]'), null);
   assert.equal(card.querySelector('[data-pp-home]'), null);
 
-  // Clicking caomo, youlin, frost chips, backdrop/wallpaper/pack/boot toggles updates state & CSS
-  card.querySelector('[data-pp-theme-id="caomo"]').onclick({ stopPropagation() {} });
-  assert.equal(sandbox.__POLYPRISM_UI_STATE__.themeId, 'caomo');
-  assert.equal(document.documentElement.style.backgroundColor, caomo.palette.surface.base);
+  // Clicking glade, aurora, mist chips, backdrop/wallpaper/pack/boot toggles updates state & CSS
+  card.querySelector('[data-pp-theme-id="glade"]').onclick({ stopPropagation() {} });
+  assert.equal(sandbox.__POLYPRISM_UI_STATE__.themeId, 'glade');
+  assert.equal(document.documentElement.style.backgroundColor, glade.palette.surface.base);
 
-  card.querySelector('[data-pp-theme-id="youlin"]').onclick({ stopPropagation() {} });
-  assert.equal(sandbox.__POLYPRISM_UI_STATE__.themeId, 'youlin');
-  assert.equal(document.documentElement.style.backgroundColor, youlin.palette.surface.base);
+  card.querySelector('[data-pp-theme-id="aurora"]').onclick({ stopPropagation() {} });
+  assert.equal(sandbox.__POLYPRISM_UI_STATE__.themeId, 'aurora');
+  assert.equal(document.documentElement.style.backgroundColor, aurora.palette.surface.base);
 
-  card.querySelector('[data-pp-theme-id="frost"]').onclick({ stopPropagation() {} });
-  assert.equal(sandbox.__POLYPRISM_UI_STATE__.themeId, 'frost');
-  assert.equal(document.documentElement.style.backgroundColor, frost.palette.surface.base);
-  assert.equal(document.getElementById('polyprism-theme').getAttribute('data-polyprism-theme'), 'frost');
+  card.querySelector('[data-pp-theme-id="mist"]').onclick({ stopPropagation() {} });
+  assert.equal(sandbox.__POLYPRISM_UI_STATE__.themeId, 'mist');
+  assert.equal(document.documentElement.style.backgroundColor, mist.palette.surface.base);
+  assert.equal(document.getElementById('polyprism-theme').getAttribute('data-polyprism-theme'), 'mist');
 
   card.querySelector('[data-pp-backdrop="gemini"]').onclick({ stopPropagation() {} });
   assert.equal(sandbox.__POLYPRISM_UI_STATE__.backdropMode, 'gemini');
@@ -454,24 +454,24 @@ test('day/night followSystem auto-pairing swaps lightTheme and darkTheme on nati
   settingsModal.appendChild(agyCard);
   body.appendChild(settingsModal);
 
-  const ink = JSON.parse(await readFile(join(ROOT_DIR, 'themes', 'ink.json'), 'utf8'));
-  const youlin = JSON.parse(await readFile(join(ROOT_DIR, 'themes', 'youlin.json'), 'utf8'));
-  const caomo = JSON.parse(await readFile(join(ROOT_DIR, 'themes', 'caomo.json'), 'utf8'));
-  const frost = JSON.parse(await readFile(join(ROOT_DIR, 'themes', 'frost.json'), 'utf8'));
+  const nebula = JSON.parse(await readFile(join(ROOT_DIR, 'themes', 'nebula.json'), 'utf8'));
+  const aurora = JSON.parse(await readFile(join(ROOT_DIR, 'themes', 'aurora.json'), 'utf8'));
+  const glade = JSON.parse(await readFile(join(ROOT_DIR, 'themes', 'glade.json'), 'utf8'));
+  const mist = JSON.parse(await readFile(join(ROOT_DIR, 'themes', 'mist.json'), 'utf8'));
   const tokenMap = JSON.parse(await readFile(join(ROOT_DIR, 'hosts', 'antigravity', 'tokens.json'), 'utf8'));
-  const catalog = buildThemeCatalog({ themes: [ink, youlin, caomo, frost], tokenMap, patchesCss: '' });
-  const compiled = compileTheme({ theme: frost, tokenMap, opticalMode: 'prism', backdropMode: 'gemini', motionLevel: 'subtle' });
+  const catalog = buildThemeCatalog({ themes: [nebula, aurora, glade, mist], tokenMap, patchesCss: '' });
+  const compiled = compileTheme({ theme: mist, tokenMap, opticalMode: 'prism', backdropMode: 'gemini', motionLevel: 'subtle' });
 
   const inAppUiScript = buildInAppUiScript({
     catalog,
-    activeThemeId: 'frost',
+    activeThemeId: 'mist',
     followSystem: false,
-    lightTheme: 'frost',
-    darkTheme: 'ink',
+    lightTheme: 'mist',
+    darkTheme: 'nebula',
   });
 
   const bootstrap = buildAntiFoucBootstrapScript({
-    themeId: 'frost',
+    themeId: 'mist',
     antiFoucBg: compiled.antiFoucBg,
     mainCss: compiled.mainCss,
     shadowCss: compiled.shadowCss,
@@ -489,25 +489,25 @@ test('day/night followSystem auto-pairing swaps lightTheme and darkTheme on nati
   // Enable followSystem -> mounts day/night selectors
   card.querySelector('[data-pp-follow-system="on"]').onclick({ stopPropagation() {} });
   assert.equal(sandbox.__POLYPRISM_UI_STATE__.followSystem, true);
-  assert.ok(card.querySelector('[data-pp-light-theme="caomo"]'));
-  assert.ok(card.querySelector('[data-pp-dark-theme="youlin"]'));
+  assert.ok(card.querySelector('[data-pp-light-theme="glade"]'));
+  assert.ok(card.querySelector('[data-pp-dark-theme="aurora"]'));
 
-  // Pick caomo (day) and youlin (night)
-  card.querySelector('[data-pp-light-theme="caomo"]').onclick({ stopPropagation() {} });
-  assert.equal(sandbox.__POLYPRISM_UI_STATE__.lightTheme, 'caomo');
-  assert.equal(sandbox.__POLYPRISM_UI_STATE__.themeId, 'caomo');
-  card.querySelector('[data-pp-dark-theme="youlin"]').onclick({ stopPropagation() {} });
-  assert.equal(sandbox.__POLYPRISM_UI_STATE__.darkTheme, 'youlin');
+  // Pick glade (day) and aurora (night)
+  card.querySelector('[data-pp-light-theme="glade"]').onclick({ stopPropagation() {} });
+  assert.equal(sandbox.__POLYPRISM_UI_STATE__.lightTheme, 'glade');
+  assert.equal(sandbox.__POLYPRISM_UI_STATE__.themeId, 'glade');
+  card.querySelector('[data-pp-dark-theme="aurora"]').onclick({ stopPropagation() {} });
+  assert.equal(sandbox.__POLYPRISM_UI_STATE__.darkTheme, 'aurora');
 
-  // Switch body class to dark -> auto-switches to youlin WITHOUT yielding
+  // Switch body class to dark -> auto-switches to aurora WITHOUT yielding
   body.className = 'theme-standalone theme-dark';
   assert.equal(sandbox.__POLYPRISM_STATE__.yielded, false);
-  assert.equal(sandbox.__POLYPRISM_UI_STATE__.themeId, 'youlin');
-  assert.equal(document.getElementById('polyprism-theme').getAttribute('data-polyprism-theme'), 'youlin');
+  assert.equal(sandbox.__POLYPRISM_UI_STATE__.themeId, 'aurora');
+  assert.equal(document.getElementById('polyprism-theme').getAttribute('data-polyprism-theme'), 'aurora');
 
-  // Switch body class back to light -> auto-switches to caomo WITHOUT yielding
+  // Switch body class back to light -> auto-switches to glade WITHOUT yielding
   body.className = 'theme-standalone theme-light';
   assert.equal(sandbox.__POLYPRISM_STATE__.yielded, false);
-  assert.equal(sandbox.__POLYPRISM_UI_STATE__.themeId, 'caomo');
-  assert.equal(document.getElementById('polyprism-theme').getAttribute('data-polyprism-theme'), 'caomo');
+  assert.equal(sandbox.__POLYPRISM_UI_STATE__.themeId, 'glade');
+  assert.equal(document.getElementById('polyprism-theme').getAttribute('data-polyprism-theme'), 'glade');
 });

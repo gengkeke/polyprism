@@ -15,7 +15,7 @@ import { normalizeBackdropMode } from './backdrop.mjs';
 import { normalizeBeamMode } from './beam-runtime.mjs';
 import { clampBootVolume } from './boot-runtime.mjs';
 import { normalizeLocale } from './i18n-runtime.mjs';
-import { DOWNLOADABLE_PACK_IDS, getPacksDir, normalizeMediaPack } from './media-packs.mjs';
+import { MEDIA_PACK_IDS, normalizeMediaPack, resolvePackFilePath } from './media-packs.mjs';
 import { normalizeMotionLevel } from './motion.mjs';
 import { normalizeOpticalMode } from './optical.mjs';
 import { ensureUserDirs, getUserPaths, loadConfig, saveConfig } from './state.mjs';
@@ -33,7 +33,6 @@ export const DEFAULT_MEDIA_PORT = 47120;
 export const STUDIO_MEDIA_PORT = 47119;
 
 const ALLOWED_PACK_FILES = new Set(['preview.jpg', 'loop.mp4', 'intro.mp4']);
-const ALLOWED_BUILTIN_FILES = new Set(['starry-purple.jpg', 'forest-rain.mp4']);
 const MAX_CONFIG_BODY_BYTES = 16 * 1024;
 
 const EXT_TO_MIME = Object.freeze({
@@ -359,26 +358,13 @@ export function createMediaRequestHandler({ userDir, rootDir = DEFAULT_ROOT_DIR,
     if (packMatch) {
       const packId = decodeURIComponent(packMatch[1]);
       const filename = decodeURIComponent(packMatch[2]);
-      if (!DOWNLOADABLE_PACK_IDS.includes(/** @type {any} */ (packId)) || !ALLOWED_PACK_FILES.has(filename)) {
+      if (!MEDIA_PACK_IDS.includes(/** @type {any} */ (packId)) || !ALLOWED_PACK_FILES.has(filename)) {
         sendJson(res, 400, { error: 'Disallowed pack or filename' });
         return true;
       }
-      const filePath = join(getPacksDir(resolvedUserDir), packId, filename);
+      const resolved = await resolvePackFilePath(packId, filename, { rootDir: resolvedRootDir });
       const mime = EXT_TO_MIME[extname(filename).toLowerCase()] || 'application/octet-stream';
-      await streamMediaFile(req, res, filePath, mime);
-      return true;
-    }
-
-    const builtinMatch = pathname.match(/^\/media\/builtin\/([^/]+)$/);
-    if (builtinMatch) {
-      const filename = decodeURIComponent(builtinMatch[1]);
-      if (!ALLOWED_BUILTIN_FILES.has(filename)) {
-        sendJson(res, 400, { error: 'Disallowed builtin media filename' });
-        return true;
-      }
-      const filePath = join(resolvedRootDir, 'assets', 'wallpapers', filename);
-      const mime = EXT_TO_MIME[extname(filename).toLowerCase()] || 'application/octet-stream';
-      await streamMediaFile(req, res, filePath, mime);
+      await streamMediaFile(req, res, resolved.path, mime);
       return true;
     }
 

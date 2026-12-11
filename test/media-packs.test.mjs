@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
@@ -8,7 +8,6 @@ import { fileURLToPath } from 'node:url';
 import {
   MEDIA_PACKS,
   buildPackMediaUrls,
-  fetchMediaPack,
   listMediaPacks,
   normalizeMediaPack,
 } from '../core/media-packs.mjs';
@@ -16,73 +15,28 @@ import { createMediaRequestHandler } from '../core/media-server.mjs';
 
 const ROOT_DIR = join(dirname(fileURLToPath(import.meta.url)), '..');
 
-test('MEDIA_PACKS catalog, normalization, fetchMediaPack GitHub Blob + jsDelivr fallback, and HTTP 206 Range streaming', async () => {
+test('MEDIA_PACKS catalog, normalization, bundled assets inspection, and HTTP 206 Range streaming', async () => {
   const userDir = await mkdtemp(join(tmpdir(), 'polyprism-packs-'));
   try {
+    assert.equal(normalizeMediaPack('starwind'), 'starwind');
     assert.equal(normalizeMediaPack('gemini'), 'gemini');
-    assert.equal(normalizeMediaPack('unknown'), 'builtin');
-    assert.equal(MEDIA_PACKS.gemini.upstreamDir, 'antigravity');
-    assert.equal(MEDIA_PACKS.deepseek.upstreamDir, 'deepseek');
-    assert.equal(MEDIA_PACKS.claude.upstreamDir, 'claude');
-    assert.equal(MEDIA_PACKS.codex.upstreamDir, 'codex');
+    assert.equal(normalizeMediaPack('unknown'), 'starwind');
+    assert.equal(MEDIA_PACKS.starwind.license, 'MIT');
 
-    const treePayload = {
-      tree: [
-        { type: 'blob', path: 'antigravity/docs/preview.jpg', sha: 'sha-preview', size: 12 },
-        { type: 'blob', path: 'antigravity/assets/loop.mp4', sha: 'sha-loop', size: 16 },
-        { type: 'blob', path: 'antigravity/assets/intro.mp4', sha: 'sha-intro', size: 20 },
-        { type: 'blob', path: 'antigravity/assets/LICENSE.md', sha: 'sha-lic', size: 14 },
-      ],
-    };
-
-    const requests = [];
-    const mockFetch = async (url) => {
-      requests.push(url);
-      if (url.includes('/git/trees/')) {
-        return new Response(JSON.stringify(treePayload), { status: 200 });
-      }
-      if (url.endsWith('/git/blobs/sha-preview')) {
-        // Trigger fallback to jsDelivr to test fallback branch
-        return new Response('rate limited', { status: 403 });
-      }
-      if (url.includes('cdn.jsdelivr.net') && url.endsWith('antigravity/docs/preview.jpg')) {
-        return new Response(Buffer.from('JPEG-PREVIEW'), { status: 200 });
-      }
-      if (url.endsWith('/git/blobs/sha-loop')) {
-        return new Response(Buffer.from('0123456789ABCDEF'), { status: 200 });
-      }
-      if (url.endsWith('/git/blobs/sha-intro')) {
-        return new Response(Buffer.from('INTRO-VIDEO-MP4-DATA'), { status: 200 });
-      }
-      if (url.endsWith('/git/blobs/sha-lic')) {
-        return new Response(Buffer.from('CC BY-NC-ND 4.0'), { status: 200 });
-      }
-      return new Response('not found', { status: 404 });
-    };
-
-    const fetched = await fetchMediaPack('gemini', {
-      userDir,
-      fetchImpl: /** @type {any} */ (mockFetch),
-    });
-    assert.equal(fetched.ok, true);
-    assert.equal(fetched.downloaded.length, 4);
-    assert.ok(requests.some((u) => u.includes('cdn.jsdelivr.net')));
-
-    const previewRecord = fetched.downloaded.find((d) => d.key === 'preview');
-    assert.equal(previewRecord?.source, 'jsdelivr');
-    assert.equal(await readFile(previewRecord.path, 'utf8'), 'JPEG-PREVIEW');
-
-    const packs = await listMediaPacks({ userDir, rootDir: ROOT_DIR });
-    const geminiPack = packs.find((p) => p.id === 'gemini');
-    assert.equal(geminiPack?.readyPreview, true);
-    assert.equal(geminiPack?.readyLoop, true);
-    assert.equal(geminiPack?.readyIntro, true);
+    const packs = await listMediaPacks({ rootDir: ROOT_DIR });
+    assert.deepEqual(packs.map((p) => p.id), ['starwind', 'gemini', 'deepseek', 'claude', 'codex']);
+    for (const p of packs) {
+      assert.equal(p.readyPreview, true);
+      assert.equal(p.readyLoop, true);
+      assert.equal(p.readyIntro, true);
+    }
 
     const urls = buildPackMediaUrls(packs, 'http://127.0.0.1:47120');
+    assert.equal(urls.starwind.previewUrl, 'http://127.0.0.1:47120/media/packs/starwind/preview.jpg');
+    assert.equal(urls.starwind.loopUrl, 'http://127.0.0.1:47120/media/packs/starwind/loop.mp4');
+    assert.equal(urls.starwind.introUrl, 'http://127.0.0.1:47120/media/packs/starwind/intro.mp4');
     assert.equal(urls.gemini.loopUrl, 'http://127.0.0.1:47120/media/packs/gemini/loop.mp4');
-    assert.equal(urls.gemini.introUrl, 'http://127.0.0.1:47120/media/packs/gemini/intro.mp4');
 
-    // HTTP Range (206 Partial Content) streaming & path traversal guard
     const mediaHandler = createMediaRequestHandler({ userDir, rootDir: ROOT_DIR });
     const srv = createServer(async (req, res) => {
       const handled = await mediaHandler(req, res);
@@ -96,27 +50,34 @@ test('MEDIA_PACKS catalog, normalization, fetchMediaPack GitHub Blob + jsDelivr 
     const baseUrl = `http://127.0.0.1:${port}`;
 
     try {
-      const fullRes = await fetch(`${baseUrl}/media/packs/gemini/loop.mp4`);
+      const fullRes = await fetch(`${baseUrl}/media/packs/starwind/preview.jpg`);
       assert.equal(fullRes.status, 200);
       assert.equal(fullRes.headers.get('accept-ranges'), 'bytes');
-      assert.equal(await fullRes.text(), '0123456789ABCDEF');
+      const previewBuf = await fullRes.arrayBuffer();
+      assert.ok(previewBuf.byteLength > 1000);
 
       const rangeRes = await fetch(`${baseUrl}/media/packs/gemini/loop.mp4`, {
-        headers: { Range: 'bytes=4-9' },
+        headers: { Range: 'bytes=0-15' },
       });
       assert.equal(rangeRes.status, 206);
-      assert.equal(rangeRes.headers.get('content-range'), 'bytes 4-9/16');
-      assert.equal(rangeRes.headers.get('content-length'), '6');
-      assert.equal(await rangeRes.text(), '456789');
+      assert.equal(rangeRes.headers.get('content-length'), '16');
+      assert.equal((await rangeRes.arrayBuffer()).byteLength, 16);
 
-      // Disallow traversal / arbitrary files
-      const badRes = await fetch(`${baseUrl}/media/packs/gemini/LICENSE.md`);
-      assert.equal(badRes.status, 400);
+      // Disallow arbitrary files and unknown packs
+      const badFileRes = await fetch(`${baseUrl}/media/packs/starwind/LICENSE.md`);
+      assert.equal(badFileRes.status, 400);
+      await badFileRes.arrayBuffer();
 
-      // Built-in fallback endpoint works too
-      const builtinRes = await fetch(`${baseUrl}/media/builtin/starry-purple.jpg`);
-      assert.equal(builtinRes.status, 200);
+      const badPackRes = await fetch(`${baseUrl}/media/packs/unknown/preview.jpg`);
+      assert.equal(badPackRes.status, 400);
+      await badPackRes.arrayBuffer();
+
+      // Legacy `/media/builtin/*` route removed
+      const legacyRes = await fetch(`${baseUrl}/media/builtin/starry-purple.jpg`);
+      assert.equal(legacyRes.status, 404);
+      await legacyRes.arrayBuffer();
     } finally {
+      srv.closeAllConnections?.();
       await new Promise((r) => srv.close(r));
     }
   } finally {

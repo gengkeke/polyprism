@@ -1,7 +1,7 @@
 {
-  "id": "frost",
-  "name": "Frost 冰霜紫晶",
-  "description": "Cool daylight crystal glass surface with Gemini Royal Violet accents, crisp slate-violet ink typography, and periwinkle prism rims.",
+  "id": "mist",
+  "name": "晨岚 · Mist",
+  "description": "Cool dawn crystal glass surface with Gemini Royal Violet accents, crisp slate-violet ink typography, and periwinkle prism rims.",
   "appearance": "light",
   "palette": {
     "surface": {

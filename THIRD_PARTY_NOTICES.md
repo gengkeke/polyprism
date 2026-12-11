@@ -1,20 +1,18 @@
 # Third-Party Notices
 
-Polyprism bundles the following permissive-licensed community wallpaper assets for offline/local use inside Antigravity:
+Polyprism bundles the following wallpaper and boot animation packs inside `assets/packs/`:
 
-## 1. Built-in Static Image Wallpaper (`assets/wallpapers/starry-purple.jpg`)
-- **Upstream Repository**: https://github.com/D3Ext/aesthetic-wallpapers (`images/fishing_stars.jpg`)
-- **License**: MIT License
+## 1. Original Default Pack: `starwind` (`assets/packs/starwind/`)
+- **Display Name**: 星风双子 · Starwind Gemini
+- **Files**: `preview.jpg` (`2560x1440`), `loop.mp4` (`3840x2160`), `intro.mp4` (`3840x2160`), `LICENSE.md`
+- **Origin**: Original Polyprism assets generated with `doubao-seedream-5-5-261028` & `doubao-seedance-2-5-260628`
+- **License**: **MIT License**
 
-## 2. Built-in Dynamic Video Wallpaper (`assets/wallpapers/forest-rain.mp4`)
-- **Upstream Repository**: https://github.com/mantoufan/yzhanBG (`docs/bg/3.mp4`)
-- **License**: MIT License
-
-## 3. On-Demand User Animation & Wallpaper Packs (Downloaded Strictly Local to `user/media/packs/`)
-Polyprism does **not** redistribute or bundle these files in this MIT repository. When a user explicitly runs `node install.mjs media fetch <pack>`, Polyprism downloads the upstream preview/loop/intro files verbatim alongside their upstream `LICENSE.md` into `user/media/packs/<pack>/`:
+## 2. Bundled Community Animation & Wallpaper Packs (`assets/packs/{gemini,deepseek,claude,codex}/`)
 - **Upstream Repository**: https://github.com/wynneceles/ai-boot-animations (`antigravity/`, `deepseek/`, `claude/`, `codex/`)
-- **Media Assets License**: **CC BY-NC-ND 4.0** (no commercial use, no derivative modifications/re-distribution; see `assets/LICENSE.md` and `CREDITS.md` inside each upstream pack directory).
+- **Files**: `preview.jpg`, `loop.mp4`, `intro.mp4`, and verbatim upstream `LICENSE.md` inside each pack directory
+- **License**: **CC BY-NC-ND 4.0** (attribution required, non-commercial use only, no derivative modifications; bundled verbatim with upstream `LICENSE.md` preserved in each directory)
 
-## 4. Antigravity Chinese Localization Dictionary (`hosts/antigravity/i18n/zh-CN.json`)
+## 3. Antigravity Chinese Localization Dictionary (`hosts/antigravity/i18n/zh-CN.json`)
 - **Upstream Repository**: https://github.com/Anarcadia/chuanban-antigravity-theme-patch (`core/i18n.json`)
 - **License**: MIT License (Copyright (c) 2026 忒修斯的船板 (Anarcadia))

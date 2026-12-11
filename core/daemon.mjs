@@ -73,7 +73,7 @@ export async function computeStateFingerprint({
   const resolvedRootDir = resolve(rootDir);
   const paths = getUserPaths(userDir);
   const { config } = await loadConfig(paths.userDir);
-  const activeTheme = config.activeTheme || 'ink';
+  const activeTheme = config.activeTheme || 'nebula';
 
   const configRaw = await safeReadUtf8(paths.configPath);
   const customCssRaw = await safeReadUtf8(paths.customCssPath);
@@ -158,7 +158,7 @@ export async function getDaemonStatus(userDir) {
  */
 async function defaultInjectTarget({ target, userDir, rootDir, adapter, mediaUrl = null }) {
   const { config } = await loadConfig(userDir);
-  const activeTheme = config.activeTheme || 'ink';
+  const activeTheme = config.activeTheme || 'nebula';
   const safeMode = Boolean(config.safeMode);
   const motionLevel = resolveConfigMotionLevel(config);
   const opticalMode = resolveConfigOpticalMode(config);
@@ -170,8 +170,8 @@ async function defaultInjectTarget({ target, userDir, rootDir, adapter, mediaUrl
   const homeEnhance = config.homeEnhance !== false;
   const locale = normalizeLocale(config.locale);
   const followSystem = Boolean(config.followSystem);
-  const lightTheme = config.lightTheme || 'frost';
-  const darkTheme = config.darkTheme || 'ink';
+  const lightTheme = config.lightTheme || 'mist';
+  const darkTheme = config.darkTheme || 'nebula';
 
   const { theme } = await loadThemeById(activeTheme, { rootDir, userDir });
   const schemaRes = validateTheme(theme);
@@ -367,7 +367,7 @@ export function createAutoInjectDaemon({
     injectCount: 0,
     lastPort: null,
     lastError: null,
-    activeTheme: 'ink',
+    activeTheme: 'nebula',
     fingerprint: null,
     consecutiveErrors: 0,
     currentDelayMs: pollIntervalMs,

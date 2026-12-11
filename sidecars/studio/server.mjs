@@ -4,10 +4,11 @@
  * @module sidecars/studio/server
  */
 
-import { mkdir, writeFile } from 'node:fs/promises';
+import { existsSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
+import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
   runRollback,
   runThemeBackdrop,
@@ -31,9 +32,12 @@ import { startThemeWatcher } from '../../core/watcher.mjs';
 import { antigravityAdapter } from '../../hosts/antigravity/adapter.mjs';
 import { renderStudioHtml } from './ui.mjs';
 
-const DEFAULT_ROOT_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
+const HERE = dirname(fileURLToPath(import.meta.url));
+const DEFAULT_ROOT_DIR = resolve(HERE, '..', '..');
 const ALLOWED_LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '::1']);
 const MAX_BODY_BYTES = 2 * 1024 * 1024;
+const STUDIO_PAGES = new Set(['/', '/pane', '/global']);
+const NOOP_PRELOAD_JS = '/* standalone noop preload */';
 
 /**
  * Parse JSON request body with a hard size limit.
@@ -74,6 +78,281 @@ function sendJson(res, statusCode, payload) {
     'Cache-Control': 'no-store',
   });
   res.end(body);
+}
+
+/**
+ * Build shared Studio API handlers usable by both standalone HTTP and `sidecar_sdk`.
+ * @param {{
+ *   resolvedRootDir: string,
+ *   resolvedUserDir: string,
+ *   noInject: boolean,
+ *   adapter: import('../../core/types.mjs').HostAdapter,
+ *   getPort: () => number | null,
+ *   isWatcherActive: () => boolean,
+ * }} ctx
+ */
+function createStudioHandlers({
+  resolvedRootDir,
+  resolvedUserDir,
+  noInject,
+  adapter,
+  getPort,
+  isWatcherActive,
+}) {
+  return [
+    {
+      method: 'GET',
+      path: '/api/health',
+      handler: () => ({
+        ok: true,
+        host: adapter.id,
+        watcherActive: isWatcherActive(),
+        port: getPort(),
+      }),
+    },
+    {
+      method: 'GET',
+      path: '/api/state',
+      handler: async () => {
+        const [{ exists, config }, snapshots, env] = await Promise.all([
+          loadConfig(resolvedUserDir),
+          listSnapshots(resolvedUserDir),
+          adapter.detectEnvironment(),
+        ]);
+        return {
+          configExists: exists,
+          config,
+          snapshots,
+          environment: {
+            hostId: env.hostId,
+            platform: env.platform,
+            cdpReady: env.cdpEndpoint.ok,
+            cdpReason: env.cdpEndpoint.reason ?? null,
+            shortcutCount: env.shortcuts.length,
+            siblingPlugins: env.siblingPlugins,
+          },
+        };
+      },
+    },
+    {
+      method: 'GET',
+      path: '/api/themes',
+      handler: async () => {
+        const items = await loadAllThemes({ rootDir: resolvedRootDir, userDir: resolvedUserDir });
+        const themes = items.map((item) => {
+          const schema = validateTheme(item.theme);
+          const wcag = schema.ok ? auditThemeContrast(item.theme) : { ok: false, checks: [] };
+          return {
+            source: item.source,
+            theme: item.theme,
+            schema,
+            wcag,
+          };
+        });
+        return { themes };
+      },
+    },
+    {
+      method: 'POST',
+      path: '/api/theme/use',
+      handler: async (body = {}) =>
+        runThemeUse({
+          themeId: body.themeId,
+          safeMode: typeof body.safeMode === 'boolean' ? body.safeMode : undefined,
+          noInject,
+          userDir: resolvedUserDir,
+          rootDir: resolvedRootDir,
+          adapter,
+        }),
+    },
+    {
+      method: 'POST',
+      path: '/api/theme/motion',
+      handler: async (body = {}) =>
+        runThemeMotion({
+          level: body.level,
+          noInject,
+          userDir: resolvedUserDir,
+          rootDir: resolvedRootDir,
+          adapter,
+        }),
+    },
+    {
+      method: 'POST',
+      path: '/api/theme/optical',
+      handler: async (body = {}) =>
+        runThemeOptical({
+          mode: body.mode,
+          noInject,
+          userDir: resolvedUserDir,
+          rootDir: resolvedRootDir,
+          adapter,
+        }),
+    },
+    {
+      method: 'POST',
+      path: '/api/theme/backdrop',
+      handler: async (body = {}) =>
+        runThemeBackdrop({
+          mode: body.mode,
+          noInject,
+          userDir: resolvedUserDir,
+          rootDir: resolvedRootDir,
+          adapter,
+        }),
+    },
+    {
+      method: 'POST',
+      path: '/api/theme/beam',
+      handler: async (body = {}) =>
+        runThemeBeam({
+          mode: body.mode,
+          noInject,
+          userDir: resolvedUserDir,
+          rootDir: resolvedRootDir,
+          adapter,
+        }),
+    },
+    {
+      method: 'GET',
+      path: '/api/media/packs',
+      handler: async () => {
+        const packs = await listMediaPacks({ userDir: resolvedUserDir, rootDir: resolvedRootDir });
+        return { packs };
+      },
+    },
+    {
+      method: 'POST',
+      path: '/api/theme/wallpaper',
+      handler: async (body = {}) =>
+        runThemeWallpaper({
+          mode: body.mode,
+          pack: body.pack,
+          filePath: body.filePath,
+          opacity: body.opacity,
+          blur: body.blur,
+          scrim: body.scrim,
+          noInject,
+          userDir: resolvedUserDir,
+          rootDir: resolvedRootDir,
+          adapter,
+        }),
+    },
+    {
+      method: 'POST',
+      path: '/api/theme/boot',
+      handler: async (body = {}) => {
+        const action = body.replay ? 'replay' : body.enabled === false ? 'off' : 'on';
+        return runThemeBoot({
+          action,
+          pack: body.pack,
+          volume: body.volume,
+          noInject,
+          userDir: resolvedUserDir,
+          rootDir: resolvedRootDir,
+          adapter,
+        });
+      },
+    },
+    {
+      method: 'POST',
+      path: '/api/theme/home',
+      handler: async (body = {}) =>
+        runThemeHome({
+          enabled: body.enabled,
+          noInject,
+          userDir: resolvedUserDir,
+          rootDir: resolvedRootDir,
+          adapter,
+        }),
+    },
+    {
+      method: 'POST',
+      path: '/api/theme/locale',
+      handler: async (body = {}) =>
+        runThemeLocale({
+          locale: body.locale,
+          noInject,
+          userDir: resolvedUserDir,
+          rootDir: resolvedRootDir,
+          adapter,
+        }),
+    },
+    {
+      method: 'POST',
+      path: '/api/theme/system',
+      handler: async (body = {}) =>
+        runThemeSystem({
+          followSystem: typeof body.followSystem === 'boolean' ? body.followSystem : undefined,
+          lightTheme: body.lightTheme,
+          darkTheme: body.darkTheme,
+          noInject,
+          userDir: resolvedUserDir,
+          rootDir: resolvedRootDir,
+          adapter,
+        }),
+    },
+    {
+      method: 'POST',
+      path: '/api/verify',
+      handler: async (body = {}) =>
+        runVerify({
+          safeMode: Boolean(body.safeMode),
+          live: !noInject && body.offline !== true,
+          userDir: resolvedUserDir,
+          rootDir: resolvedRootDir,
+          adapter,
+        }),
+    },
+    {
+      method: 'POST',
+      path: '/api/rollback',
+      handler: async (body = {}) =>
+        runRollback({
+          snapshotId: body.snapshotId,
+          noInject,
+          userDir: resolvedUserDir,
+          rootDir: resolvedRootDir,
+          adapter,
+        }),
+    },
+  ];
+}
+
+/**
+ * Watch `server.mjs` and `ui.mjs` when running inside Antigravity Sidecar runtime
+ * so upgrades trigger a clean exit and host respawn (`restart_policy: "always"`).
+ */
+function startSidecarCodeReloadWatcher() {
+  const watchedFiles = ['server.mjs', 'ui.mjs'].map((file) => join(HERE, file));
+  const readSig = () =>
+    watchedFiles
+      .map((filePath) => {
+        try {
+          const st = statSync(filePath);
+          return `${Math.floor(st.mtimeMs)}:${st.size}`;
+        } catch {
+          return 'missing';
+        }
+      })
+      .join('|');
+  const bootSig = readSig();
+  const timer = setInterval(() => {
+    const currentSig = readSig();
+    if (currentSig === bootSig || currentSig.includes('missing')) return;
+    const settled = watchedFiles.every((filePath) => {
+      try {
+        return Date.now() - statSync(filePath).mtimeMs >= 250;
+      } catch {
+        return false;
+      }
+    });
+    if (settled) {
+      process.exit(0);
+    }
+  }, 3000);
+  if (typeof timer.unref === 'function') timer.unref();
+  return timer;
 }
 
 /**
@@ -129,7 +408,21 @@ export async function createStudioServer({
     });
   }
 
-  const server = createServer(async (req, res) => {
+  let server;
+  const routes = createStudioHandlers({
+    resolvedRootDir,
+    resolvedUserDir,
+    noInject,
+    adapter,
+    getPort: () => {
+      const addr = server?.address();
+      return typeof addr === 'object' && addr ? addr.port : port;
+    },
+    isWatcherActive: () => Boolean(watcher),
+  });
+  const routeMap = new Map(routes.map((r) => [`${r.method} ${r.path}`, r.handler]));
+
+  server = createServer(async (req, res) => {
     const urlPath = new URL(req.url || '/', 'http://127.0.0.1').pathname;
     const method = req.method || 'GET';
 
@@ -138,7 +431,7 @@ export async function createStudioServer({
         return;
       }
 
-      if (method === 'GET' && urlPath === '/') {
+      if (method === 'GET' && STUDIO_PAGES.has(urlPath)) {
         const html = renderStudioHtml();
         res.writeHead(200, {
           'Content-Type': 'text/html; charset=utf-8',
@@ -148,225 +441,19 @@ export async function createStudioServer({
         return;
       }
 
-      if (method === 'GET' && urlPath === '/api/health') {
-        const address = server.address();
-        const boundPort = typeof address === 'object' && address ? address.port : port;
-        sendJson(res, 200, {
-          ok: true,
-          host: adapter.id,
-          watcherActive: Boolean(watcher),
-          port: boundPort,
+      if (method === 'GET' && urlPath === '/preload.js') {
+        res.writeHead(200, {
+          'Content-Type': 'application/javascript; charset=utf-8',
+          'Cache-Control': 'no-store',
         });
+        res.end(NOOP_PRELOAD_JS);
         return;
       }
 
-      if (method === 'GET' && urlPath === '/api/state') {
-        const [{ exists, config }, snapshots, env] = await Promise.all([
-          loadConfig(resolvedUserDir),
-          listSnapshots(resolvedUserDir),
-          adapter.detectEnvironment(),
-        ]);
-        sendJson(res, 200, {
-          configExists: exists,
-          config,
-          snapshots,
-          environment: {
-            hostId: env.hostId,
-            platform: env.platform,
-            cdpReady: env.cdpEndpoint.ok,
-            cdpReason: env.cdpEndpoint.reason ?? null,
-            shortcutCount: env.shortcuts.length,
-            siblingPlugins: env.siblingPlugins,
-          },
-        });
-        return;
-      }
-
-      if (method === 'GET' && urlPath === '/api/themes') {
-        const items = await loadAllThemes({ rootDir: resolvedRootDir, userDir: resolvedUserDir });
-        const themes = items.map((item) => {
-          const schema = validateTheme(item.theme);
-          const wcag = schema.ok ? auditThemeContrast(item.theme) : { ok: false, checks: [] };
-          return {
-            source: item.source,
-            theme: item.theme,
-            schema,
-            wcag,
-          };
-        });
-        sendJson(res, 200, { themes });
-        return;
-      }
-
-      if (method === 'POST' && urlPath === '/api/theme/use') {
-        const body = await readJsonBody(req);
-        const result = await runThemeUse({
-          themeId: body.themeId,
-          safeMode: typeof body.safeMode === 'boolean' ? body.safeMode : undefined,
-          noInject,
-          userDir: resolvedUserDir,
-          rootDir: resolvedRootDir,
-          adapter,
-        });
-        sendJson(res, 200, result);
-        return;
-      }
-
-      if (method === 'POST' && urlPath === '/api/theme/motion') {
-        const body = await readJsonBody(req);
-        const result = await runThemeMotion({
-          level: body.level,
-          noInject,
-          userDir: resolvedUserDir,
-          rootDir: resolvedRootDir,
-          adapter,
-        });
-        sendJson(res, 200, result);
-        return;
-      }
-
-      if (method === 'POST' && urlPath === '/api/theme/optical') {
-        const body = await readJsonBody(req);
-        const result = await runThemeOptical({
-          mode: body.mode,
-          noInject,
-          userDir: resolvedUserDir,
-          rootDir: resolvedRootDir,
-          adapter,
-        });
-        sendJson(res, 200, result);
-        return;
-      }
-
-      if (method === 'POST' && urlPath === '/api/theme/backdrop') {
-        const body = await readJsonBody(req);
-        const result = await runThemeBackdrop({
-          mode: body.mode,
-          noInject,
-          userDir: resolvedUserDir,
-          rootDir: resolvedRootDir,
-          adapter,
-        });
-        sendJson(res, 200, result);
-        return;
-      }
-
-      if (method === 'POST' && urlPath === '/api/theme/beam') {
-        const body = await readJsonBody(req);
-        const result = await runThemeBeam({
-          mode: body.mode,
-          noInject,
-          userDir: resolvedUserDir,
-          rootDir: resolvedRootDir,
-          adapter,
-        });
-        sendJson(res, 200, result);
-        return;
-      }
-
-      if (method === 'GET' && urlPath === '/api/media/packs') {
-        const packs = await listMediaPacks({ userDir: resolvedUserDir, rootDir: resolvedRootDir });
-        sendJson(res, 200, { packs });
-        return;
-      }
-
-      if (method === 'POST' && urlPath === '/api/theme/wallpaper') {
-        const body = await readJsonBody(req);
-        const result = await runThemeWallpaper({
-          mode: body.mode,
-          pack: body.pack,
-          filePath: body.filePath,
-          opacity: body.opacity,
-          blur: body.blur,
-          scrim: body.scrim,
-          noInject,
-          userDir: resolvedUserDir,
-          rootDir: resolvedRootDir,
-          adapter,
-        });
-        sendJson(res, 200, result);
-        return;
-      }
-
-      if (method === 'POST' && urlPath === '/api/theme/boot') {
-        const body = await readJsonBody(req);
-        const action = body.replay ? 'replay' : body.enabled === false ? 'off' : 'on';
-        const result = await runThemeBoot({
-          action,
-          pack: body.pack,
-          volume: body.volume,
-          noInject,
-          userDir: resolvedUserDir,
-          rootDir: resolvedRootDir,
-          adapter,
-        });
-        sendJson(res, 200, result);
-        return;
-      }
-
-      if (method === 'POST' && urlPath === '/api/theme/home') {
-        const body = await readJsonBody(req);
-        const result = await runThemeHome({
-          enabled: body.enabled,
-          noInject,
-          userDir: resolvedUserDir,
-          rootDir: resolvedRootDir,
-          adapter,
-        });
-        sendJson(res, 200, result);
-        return;
-      }
-
-      if (method === 'POST' && urlPath === '/api/theme/locale') {
-        const body = await readJsonBody(req);
-        const result = await runThemeLocale({
-          locale: body.locale,
-          noInject,
-          userDir: resolvedUserDir,
-          rootDir: resolvedRootDir,
-          adapter,
-        });
-        sendJson(res, 200, result);
-        return;
-      }
-
-      if (method === 'POST' && urlPath === '/api/theme/system') {
-        const body = await readJsonBody(req);
-        const result = await runThemeSystem({
-          followSystem: typeof body.followSystem === 'boolean' ? body.followSystem : undefined,
-          lightTheme: body.lightTheme,
-          darkTheme: body.darkTheme,
-          noInject,
-          userDir: resolvedUserDir,
-          rootDir: resolvedRootDir,
-          adapter,
-        });
-        sendJson(res, 200, result);
-        return;
-      }
-
-      if (method === 'POST' && urlPath === '/api/verify') {
-        const body = await readJsonBody(req);
-        const result = await runVerify({
-          safeMode: Boolean(body.safeMode),
-          live: !noInject && body.offline !== true,
-          userDir: resolvedUserDir,
-          rootDir: resolvedRootDir,
-          adapter,
-        });
-        sendJson(res, 200, result);
-        return;
-      }
-
-      if (method === 'POST' && urlPath === '/api/rollback') {
-        const body = await readJsonBody(req);
-        const result = await runRollback({
-          snapshotId: body.snapshotId,
-          noInject,
-          userDir: resolvedUserDir,
-          rootDir: resolvedRootDir,
-          adapter,
-        });
+      const routeHandler = routeMap.get(`${method} ${urlPath}`);
+      if (routeHandler) {
+        const body = method === 'POST' ? await readJsonBody(req) : undefined;
+        const result = await routeHandler(body);
         sendJson(res, 200, result);
         return;
       }
@@ -412,11 +499,118 @@ export async function createStudioServer({
   };
 }
 
+async function loadSidecarSdk(providedSdk) {
+  if (providedSdk) return providedSdk;
+  try {
+    return await import('sidecar_sdk');
+  } catch (err) {
+    const candidates = [
+      join(homedir(), '.gemini', 'config', 'node_modules', 'sidecar_sdk', 'index.mjs'),
+      join(homedir(), '.gemini', 'antigravity', 'lib', 'node_modules', 'sidecar_sdk', 'index.mjs'),
+    ];
+    for (const candidate of candidates) {
+      if (existsSync(candidate)) {
+        return import(pathToFileURL(candidate).href);
+      }
+    }
+    throw err;
+  }
+}
+
+/**
+ * Start Studio in Antigravity Sidecar mode (`sidecar_sdk`) when spawned by the host,
+ * or fall back to the standalone loopback HTTP server outside Antigravity.
+ * @param {{
+ *   rootDir?: string,
+ *   userDir?: string,
+ *   noInject?: boolean,
+ *   adapter?: import('../../core/types.mjs').HostAdapter,
+ *   port?: number,
+ *   watch?: boolean,
+ *   sidecarSdk?: { SidecarApp: any, Response: any },
+ * }} [options]
+ */
+export async function startStudioSidecar({
+  rootDir = DEFAULT_ROOT_DIR,
+  userDir,
+  noInject = false,
+  adapter = antigravityAdapter,
+  port,
+  watch = true,
+  sidecarSdk,
+} = {}) {
+  const isSidecar =
+    Boolean(process.env.ANTIGRAVITY_SIDECAR_WEB_PORT) && !process.argv.includes('--standalone');
+
+  if (!isSidecar) {
+    const fallbackPort = port ?? Number.parseInt(process.env.POLYPRISM_STUDIO_PORT || '47119', 10);
+    return createStudioServer({
+      port: fallbackPort,
+      watch,
+      noInject,
+      rootDir,
+      userDir,
+      adapter,
+    });
+  }
+
+  const resolvedRootDir = resolve(rootDir);
+  const resolvedUserDir = userDir ? resolve(userDir) : getUserPaths(join(resolvedRootDir, 'user')).userDir;
+  const codeReloadTimer = startSidecarCodeReloadWatcher();
+  const { SidecarApp, Response } = await loadSidecarSdk(sidecarSdk);
+  const app = new SidecarApp();
+
+  for (const pagePath of STUDIO_PAGES) {
+    app.page(pagePath, () => renderStudioHtml());
+  }
+
+  const routes = createStudioHandlers({
+    resolvedRootDir,
+    resolvedUserDir,
+    noInject,
+    adapter,
+    getPort: () => Number.parseInt(process.env.ANTIGRAVITY_SIDECAR_WEB_PORT || '0', 10) || null,
+    isWatcherActive: () => false,
+  });
+
+  for (const route of routes) {
+    app.api(
+      route.path,
+      async (data) => {
+        try {
+          return await route.handler(data || {});
+        } catch (err) {
+          const status =
+            err && typeof err === 'object' && 'statusCode' in err
+              ? Number(/** @type {{ statusCode: number }} */ (err).statusCode)
+              : 400;
+          return new Response(
+            JSON.stringify({ error: err instanceof Error ? err.message : String(err) }),
+            { contentType: 'application/json; charset=utf-8', status }
+          );
+        }
+      },
+      route.method
+    );
+  }
+
+  await app.run();
+  return {
+    mode: 'sidecar',
+    app,
+    async close() {
+      clearInterval(codeReloadTimer);
+      await app.close();
+    },
+  };
+}
+
 const isEntrypoint = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (isEntrypoint) {
-  const port = Number.parseInt(process.env.POLYPRISM_STUDIO_PORT || '47119', 10);
-  const studio = await createStudioServer({ port, watch: true });
-  console.log(`Polyprism Studio listening at ${studio.url}`);
+  const studio = await startStudioSidecar({ watch: true });
+  if (studio && 'url' in studio && studio.url) {
+    console.log(`Polyprism Studio listening at ${studio.url}`);
+  }
   const shutdown = async () => {
     await studio.close();
     process.exit(0);

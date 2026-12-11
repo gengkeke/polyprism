@@ -102,7 +102,7 @@ export function buildInAppUiScript({
   beamMode = 'always',
   motionLevel = 'subtle',
   wallpaperMode = 'off',
-  wallpaperPack = 'builtin',
+  wallpaperPack = 'starwind',
   availablePacks = [],
   packMedia = {},
   wallpaperOpacity = 0.72,
@@ -113,8 +113,8 @@ export function buildInAppUiScript({
   homeEnhance = true,
   locale = 'zh-CN',
   followSystem = false,
-  lightTheme = 'frost',
-  darkTheme = 'ink',
+  lightTheme = 'mist',
+  darkTheme = 'nebula',
   apiUrl = 'http://127.0.0.1:47120',
   studioUrl = 'http://127.0.0.1:47119',
   styleId = 'polyprism-theme',
@@ -138,8 +138,8 @@ export function buildInAppUiScript({
     homeEnhance: Boolean(homeEnhance),
     locale: locale === 'en' ? 'en' : 'zh-CN',
     followSystem: Boolean(followSystem),
-    lightTheme: typeof lightTheme === 'string' && lightTheme ? lightTheme : 'frost',
-    darkTheme: typeof darkTheme === 'string' && darkTheme ? darkTheme : 'ink',
+    lightTheme: typeof lightTheme === 'string' && lightTheme ? lightTheme : 'mist',
+    darkTheme: typeof darkTheme === 'string' && darkTheme ? darkTheme : 'nebula',
     apiUrl: typeof apiUrl === 'string' ? apiUrl : 'http://127.0.0.1:47120',
     studioUrl,
     styleId,
@@ -182,7 +182,7 @@ export function buildInAppUiScript({
   uiState.beamMode = uiCfg.beamMode;
   uiState.motionLevel = uiCfg.motionLevel;
   uiState.wallpaperMode = uiCfg.wallpaperMode;
-  uiState.wallpaperPack = uiCfg.wallpaperPack || 'builtin';
+  uiState.wallpaperPack = uiCfg.wallpaperPack || 'starwind';
   uiState.availablePacks = Array.isArray(uiCfg.availablePacks) ? uiCfg.availablePacks : [];
   uiState.packMedia = uiCfg.packMedia && typeof uiCfg.packMedia === 'object' ? uiCfg.packMedia : {};
   uiState.wallpaperOpacity = uiCfg.wallpaperOpacity;
@@ -193,8 +193,8 @@ export function buildInAppUiScript({
   uiState.homeEnhance = Boolean(uiCfg.homeEnhance);
   uiState.locale = uiCfg.locale === 'en' ? 'en' : 'zh-CN';
   uiState.followSystem = Boolean(uiCfg.followSystem);
-  uiState.lightTheme = uiCfg.lightTheme || 'frost';
-  uiState.darkTheme = uiCfg.darkTheme || 'ink';
+  uiState.lightTheme = uiCfg.lightTheme || 'mist';
+  uiState.darkTheme = uiCfg.darkTheme || 'nebula';
 
   const markUi = (el) => {
     el.setAttribute('data-polyprism-ui', 'true');
@@ -457,7 +457,7 @@ export function buildInAppUiScript({
   };
 
   const resolvePairedTheme = (appearance) => (
-    appearance === 'light' ? (uiState.lightTheme || 'frost') : (uiState.darkTheme || 'ink')
+    appearance === 'light' ? (uiState.lightTheme || 'mist') : (uiState.darkTheme || 'nebula')
   );
 
   const applyUiSelection = ({
@@ -647,10 +647,10 @@ export function buildInAppUiScript({
   // 3. Pure DOM builder for Settings -> Appearance rows (clean Chinese, zero innerHTML)
   const THEME_ZH = {
     native: '原版',
-    ink: '玄紫',
-    youlin: '幽林',
-    caomo: '草墨',
-    frost: '冰霜',
+    nebula: '星穹',
+    aurora: '极夜',
+    glade: '曦林',
+    mist: '晨岚',
   };
 
   const populateSettingsCard = (container) => {
@@ -913,11 +913,11 @@ export function buildInAppUiScript({
 
     if (uiState.wallpaperMode !== 'off') {
       const packOptions = [
+        { id: 'starwind', label: '星风双子' },
         { id: 'gemini', label: '双子少女' },
         { id: 'deepseek', label: '深海弓手' },
         { id: 'claude', label: '月下持剑' },
         { id: 'codex', label: '星空塔罗' },
-        { id: 'builtin', label: '内置星空' },
       ];
       const hasPackInventory = Array.isArray(uiState.availablePacks) && uiState.availablePacks.length > 0;
       const packReadyMap = {};
@@ -938,7 +938,7 @@ export function buildInAppUiScript({
               value: p.id,
               label: p.label,
               disabled: !ready,
-              title: ready ? p.label : '未下载，请运行: node install.mjs media fetch ' + p.id,
+              title: ready ? p.label : '素材包文件缺失',
             };
           }),
           uiState.wallpaperPack,

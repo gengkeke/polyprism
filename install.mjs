@@ -14,7 +14,8 @@ import {
   startDaemon,
   stopDaemon,
 } from './core/daemon.mjs';
-import { fetchMediaPack, listMediaPacks } from './core/media-packs.mjs';
+import { inspectHostPlugin } from './core/host-plugin.mjs';
+import { listMediaPacks } from './core/media-packs.mjs';
 import {
   DEFAULT_MEDIA_PORT,
   ensureMediaServerRunning,
@@ -29,6 +30,9 @@ import { inspectDesktopEntry } from './hosts/antigravity/launcher-linux.mjs';
 import { inspectShortcut } from './hosts/antigravity/launcher-win.mjs';
 import {
   runInstall,
+  runPluginInstall,
+  runPluginStatus,
+  runPluginUninstall,
   runRelaunch,
   runRollback,
   runThemeBackdrop,
@@ -73,15 +77,15 @@ function printHelp() {
 Usage:
   node install.mjs doctor
   node install.mjs probe [--smoke-test]
-  node install.mjs install [--theme <id>] [--optical <prism|solid>] [--backdrop <off|gemini|aurora|starfield|waves>] [--beam <always|active|off>] [--motion <off|subtle|expressive>] [--wallpaper <off|image|video|custom>] [--wallpaper-pack <builtin|gemini|deepseek|claude|codex>] [--wallpaper-file <path>] [--wallpaper-opacity <n>] [--wallpaper-blur <n>] [--wallpaper-scrim <n>] [--boot <on|off>] [--boot-volume <0-1>] [--home <on|off>] [--locale <zh-CN|en>] [--safe-mode] [--no-launcher] [--include-ide] [--no-inject] [--dry-run]
+  node install.mjs install [--theme <id>] [--optical <prism|solid>] [--backdrop <off|gemini|aurora|starfield|waves>] [--beam <always|active|off>] [--motion <off|subtle|expressive>] [--wallpaper <off|image|video|custom>] [--wallpaper-pack <starwind|gemini|deepseek|claude|codex>] [--wallpaper-file <path>] [--wallpaper-opacity <n>] [--wallpaper-blur <n>] [--wallpaper-scrim <n>] [--boot <on|off>] [--boot-volume <0-1>] [--home <on|off>] [--locale <zh-CN|en>] [--safe-mode] [--no-launcher] [--no-plugin] [--include-ide] [--no-inject] [--dry-run]
   node install.mjs verify [--safe-mode] [--offline]
   node install.mjs relaunch [--dry-run]
-  node install.mjs upgrade [--no-inject] [--dry-run]
+  node install.mjs upgrade [--no-plugin] [--no-inject] [--dry-run]
   node install.mjs rollback [<snapshot-id> | --list] [--restore-launcher] [--no-inject] [--dry-run]
-  node install.mjs uninstall [--purge-user] [--dry-run]
+  node install.mjs uninstall [--purge-user] [--no-plugin] [--dry-run]
+  node install.mjs plugin <install|sync|status|uninstall> [--dry-run]
   node install.mjs daemon <start|stop|status|run> [--interval <ms>]
   node install.mjs media list
-  node install.mjs media fetch <gemini|deepseek|claude|codex> [--only <preview,loop,intro>]
   node install.mjs media server <start|stop|status|run> [--port <port>] [--user-dir <dir>]
   node install.mjs studio [--port <port>] [--watch] [--no-inject]
   node install.mjs theme list
@@ -92,8 +96,8 @@ Usage:
   node install.mjs theme backdrop <off|gemini|aurora|starfield|waves> [--no-inject] [--dry-run]
   node install.mjs theme beam <always|active|off> [--no-inject] [--dry-run]
   node install.mjs theme motion <off|subtle|expressive> [--no-inject] [--dry-run]
-  node install.mjs theme wallpaper <off|image|video|custom> [--pack <builtin|gemini|deepseek|claude|codex>] [--file <path>] [--opacity <0.10-1>] [--blur <0-24>] [--scrim <0-0.85>] [--no-inject] [--dry-run]
-  node install.mjs theme boot <on|off|replay> [--pack <builtin|gemini|deepseek|claude|codex>] [--volume <0-1>] [--no-inject] [--dry-run]
+  node install.mjs theme wallpaper <off|image|video|custom> [--pack <starwind|gemini|deepseek|claude|codex>] [--file <path>] [--opacity <0.10-1>] [--blur <0-24>] [--scrim <0-0.85>] [--no-inject] [--dry-run]
+  node install.mjs theme boot <on|off|replay> [--pack <starwind|gemini|deepseek|claude|codex>] [--volume <0-1>] [--no-inject] [--dry-run]
   node install.mjs theme home <on|off> [--no-inject] [--dry-run]
   node install.mjs theme locale <zh-CN|en> [--no-inject] [--dry-run]
   node install.mjs theme system <on|off> [--light <id>] [--dark <id>] [--no-inject] [--dry-run]
@@ -157,6 +161,14 @@ async function cmdDoctor() {
   console.log(
     `SiblingPlugins: ${env.siblingPlugins.length > 0 ? env.siblingPlugins.join(', ') : '(none)'}`
   );
+  const pluginInfo = await inspectHostPlugin();
+  console.log(
+    `Workbench     : ${
+      pluginInfo.installed && pluginInfo.manifestValid
+        ? `installed (${pluginInfo.themesCount} themes, sidecar: ${pluginInfo.sidecarListening ? 'listening' : pluginInfo.sidecarManifestExists ? 'ready' : 'missing'}) -> ${pluginInfo.pluginDir}`
+        : `not installed (${pluginInfo.pluginDir})`
+    }`
+  );
 }
 
 /**
@@ -197,13 +209,13 @@ async function cmdProbe(args) {
  * @param {string[]} args
  */
 async function cmdInstall(args) {
-  const themeId = getFlagValue(args, '--theme') ?? 'ink';
+  const themeId = getFlagValue(args, '--theme') ?? 'nebula';
   const opticalMode = /** @type {any} */ (getFlagValue(args, '--optical') ?? 'prism');
   const backdropMode = /** @type {any} */ (getFlagValue(args, '--backdrop') ?? 'gemini');
   const beamMode = /** @type {any} */ (getFlagValue(args, '--beam') ?? 'always');
   const motionLevel = /** @type {any} */ (getFlagValue(args, '--motion') ?? 'subtle');
   const wallpaperMode = /** @type {any} */ (getFlagValue(args, '--wallpaper') ?? 'off');
-  const wallpaperPack = /** @type {any} */ (getFlagValue(args, '--wallpaper-pack') ?? 'builtin');
+  const wallpaperPack = /** @type {any} */ (getFlagValue(args, '--wallpaper-pack') ?? 'starwind');
   const wallpaperCustomPath = getFlagValue(args, '--wallpaper-file') ?? null;
   const wallpaperOpacityRaw = getFlagValue(args, '--wallpaper-opacity');
   const wallpaperOpacity = wallpaperOpacityRaw !== undefined ? Number(wallpaperOpacityRaw) : 0.72;
@@ -220,6 +232,7 @@ async function cmdInstall(args) {
   const locale = getFlagValue(args, '--locale') ?? 'zh-CN';
   const safeMode = args.includes('--safe-mode');
   const noLauncher = args.includes('--no-launcher');
+  const noPlugin = args.includes('--no-plugin');
   const includeIde = args.includes('--include-ide');
   const noInject = args.includes('--no-inject');
   const dryRun = args.includes('--dry-run');
@@ -242,6 +255,7 @@ async function cmdInstall(args) {
     locale,
     safeMode,
     noLauncher,
+    noPlugin,
     includeIde,
     noInject,
     dryRun,
@@ -260,6 +274,13 @@ async function cmdInstall(args) {
   console.log(`Safe mode     : ${res.safeMode}`);
   console.log(`Config        : ${res.configPath}`);
   console.log(`Custom CSS    : ${res.customCssPath}`);
+  console.log(
+    `Workbench     : ${
+      res.hostPlugin?.skipped
+        ? 'skipped'
+        : `${res.hostPlugin?.pluginDir} (${res.hostPlugin?.themesCount ?? 0} themes, sidecar: ${res.hostPlugin?.sidecarCommand})`
+    }`
+  );
   console.log(`Injection     : ${res.injectionStatus}`);
   if (res.launcher.skipped) {
     console.log('Shortcuts     : skipped');
@@ -315,12 +336,20 @@ async function cmdRelaunch(args) {
  * @param {string[]} args
  */
 async function cmdUpgrade(args) {
+  const noPlugin = args.includes('--no-plugin');
   const noInject = args.includes('--no-inject');
   const dryRun = args.includes('--dry-run');
-  const res = await runUpgrade({ noInject, dryRun });
+  const res = await runUpgrade({ noPlugin, noInject, dryRun });
   console.log(`=== Polyprism Upgrade${dryRun ? ' (dry-run)' : ''} ===`);
   console.log(`Active Theme  : ${res.activeTheme}`);
   console.log(`Snapshot      : ${res.snapshotId ?? '(none in dry-run)'}`);
+  console.log(
+    `Workbench     : ${
+      res.hostPlugin?.skipped
+        ? 'skipped'
+        : `${res.hostPlugin?.pluginDir} (${res.hostPlugin?.themesCount ?? 0} themes)`
+    }`
+  );
   console.log(`Injection     : ${res.injectionStatus}`);
 }
 
@@ -372,14 +401,74 @@ async function cmdRollback(args) {
  */
 async function cmdUninstall(args) {
   const purgeUser = args.includes('--purge-user');
+  const noPlugin = args.includes('--no-plugin');
   const noInject = args.includes('--no-inject');
   const dryRun = args.includes('--dry-run');
-  const res = await runUninstall({ purgeUser, noInject, dryRun });
+  const res = await runUninstall({ purgeUser, noPlugin, noInject, dryRun });
 
   console.log(`=== Polyprism Uninstall${dryRun ? ' (dry-run)' : ''} ===`);
   console.log(`Live Targets  : ${res.liveTargets.length} cleaned`);
   console.log(`Shortcuts     : ${res.launcherRestore.restored.length} restored, ${res.launcherRestore.skipped.length} skipped`);
+  console.log(
+    `Workbench     : ${
+      res.hostPlugin?.skipped
+        ? 'skipped'
+        : res.hostPlugin?.removed
+          ? `removed (${res.hostPlugin.pluginDir})`
+          : `not present (${res.hostPlugin?.pluginDir})`
+    }`
+  );
   console.log(`Purge User    : ${res.purgeUser}`);
+}
+
+/**
+ * Run `plugin <install|sync|status|uninstall> [--dry-run]`.
+ * @param {string[]} args
+ */
+async function cmdPlugin(args) {
+  const sub = args[0] || 'status';
+  const dryRun = args.includes('--dry-run');
+
+  if (sub === 'install' || sub === 'sync') {
+    const res = await runPluginInstall({ dryRun });
+    console.log(`=== Polyprism Workbench Plugin ${sub === 'sync' ? 'Sync' : 'Install'}${dryRun ? ' (dry-run)' : ''} ===`);
+    console.log(`Plugin        : ${res.displayName} (${res.pluginName} v${res.version ?? '0.0.0'})`);
+    console.log(`Directory     : ${res.pluginDir}`);
+    console.log(`Native Themes : ${res.themesCount}`);
+    console.log(`Sidecar Cmd   : ${res.sidecarCommand} [${res.sidecarStrategy}]`);
+    if (res.warnings.length > 0) {
+      for (const w of res.warnings) console.log(`Warning       : ${w}`);
+    }
+    return;
+  }
+
+  if (sub === 'status') {
+    const st = await runPluginStatus();
+    console.log('=== Polyprism Workbench Plugin Status ===');
+    console.log(`Installed     : ${st.installed && st.manifestValid ? 'yes' : 'no'}`);
+    console.log(`Directory     : ${st.pluginDir}`);
+    if (st.installed) {
+      console.log(`Display Name  : ${st.displayName ?? st.name ?? 'unknown'} (v${st.version ?? '0.0.0'})`);
+      console.log(`Logo / Skill  : logo=${st.logoExists ? 'OK' : 'MISSING'}, skill=${st.skillExists ? 'OK' : 'MISSING'}`);
+      console.log(`Native Themes : ${st.themesCount} (${st.themeFiles.join(', ') || 'none'})`);
+      console.log(`Sidecar       : manifest=${st.sidecarManifestExists ? 'OK' : 'MISSING'}, cmd=${st.sidecarCommand ?? 'none'}, listening=${st.sidecarListening ? 'yes' : 'no'}`);
+      console.log(`Pointer Match : ${st.pointerRootMatches ? 'yes' : `mismatch (${st.pointerRootDir})`}`);
+      if (st.sidecarLastLine) console.log(`Sidecar Log   : ${st.sidecarLastLine}`);
+    }
+    return;
+  }
+
+  if (sub === 'uninstall' || sub === 'remove') {
+    const res = await runPluginUninstall({ dryRun });
+    console.log(`=== Polyprism Workbench Plugin Uninstall${dryRun ? ' (dry-run)' : ''} ===`);
+    console.log(`Directory     : ${res.pluginDir}`);
+    console.log(`Removed       : ${res.removed ? (res.fullyRemoved ? 'yes' : 'deactivated (locked dirs pending exit)') : 'not present'}`);
+    return;
+  }
+
+  console.error(`Unknown plugin subcommand: "${sub}"`);
+  printHelp();
+  process.exitCode = 1;
 }
 
 /**
@@ -427,7 +516,7 @@ async function cmdTheme(args) {
   }
 
   if (sub === 'check') {
-    const filterId = args[1];
+    const filterId = args[1] ? args[1].trim() : undefined;
     const selected = filterId ? themes.filter((t) => t.theme.id === filterId) : themes;
     if (selected.length === 0) {
       console.error(`Theme not found: "${filterId}"`);
@@ -459,19 +548,20 @@ async function cmdTheme(args) {
   }
 
   if (sub === 'compile') {
-    const id = args[1];
-    if (!id || id.startsWith('--')) {
+    const rawId = args[1];
+    if (!rawId || rawId.startsWith('--')) {
       console.error('Usage: node install.mjs theme compile <id> [--optical <prism|solid>] [--motion <off|subtle|expressive>] [--safe-mode]');
       process.exitCode = 1;
       return;
     }
+    const id = rawId.trim();
     const safeMode = args.includes('--safe-mode');
     const opticalMode = /** @type {any} */ (getFlagValue(args, '--optical') ?? 'prism');
     const backdropMode = /** @type {any} */ (getFlagValue(args, '--backdrop') ?? 'gemini');
     const motionLevel = /** @type {any} */ (getFlagValue(args, '--motion') ?? 'subtle');
-    const match = themes.find((t) => t.theme.id === id);
+    const match = themes.find((t) => t.theme.id === rawId) || themes.find((t) => t.theme.id === id);
     if (!match) {
-      console.error(`Theme not found: "${id}"`);
+      console.error(`Theme not found: "${rawId}"`);
       process.exitCode = 1;
       return;
     }
@@ -706,7 +796,7 @@ async function cmdMedia(args) {
   const userDir = getFlagValue(args, '--user-dir');
 
   if (sub === 'list') {
-    const packs = await listMediaPacks({ userDir });
+    const packs = await listMediaPacks();
     console.log('=== Polyprism Media & Animation Packs ===');
     for (const p of packs) {
       const flags = [
@@ -716,32 +806,6 @@ async function cmdMedia(args) {
       ].join(' ');
       console.log(`- ${p.id.padEnd(9)} ${p.name} [${p.license}] (${flags})`);
     }
-    return;
-  }
-
-  if (sub === 'fetch') {
-    const packId = args[1];
-    if (!packId || packId.startsWith('--')) {
-      console.error('Usage: node install.mjs media fetch <gemini|deepseek|claude|codex> [--only <preview,loop,intro>]');
-      process.exitCode = 1;
-      return;
-    }
-    const onlyRaw = getFlagValue(args, '--only');
-    const only = onlyRaw
-      ? /** @type {any} */ (onlyRaw.split(',').map((s) => s.trim()).filter(Boolean))
-      : ['preview', 'loop', 'intro', 'license'];
-    console.log(`Fetching pack "${packId}" from wynneceles/ai-boot-animations (CC BY-NC-ND 4.0)...`);
-    const res = await fetchMediaPack(/** @type {any} */ (packId), {
-      userDir,
-      only,
-      onProgress: (ev) => {
-        const mb = (ev.bytes / (1024 * 1024)).toFixed(2);
-        console.log(`  + ${ev.localName} (${mb} MB via ${ev.source})`);
-      },
-    });
-    console.log(`=== Media Fetch Complete ===`);
-    console.log(`Pack Dir      : ${res.dir}`);
-    console.log(`License       : ${res.license}`);
     return;
   }
 
@@ -868,6 +932,7 @@ async function main() {
     upgrade: () => cmdUpgrade(args.slice(1)),
     rollback: () => cmdRollback(args.slice(1)),
     uninstall: () => cmdUninstall(args.slice(1)),
+    plugin: () => cmdPlugin(args.slice(1)),
     daemon: () => cmdDaemon(args.slice(1)),
     media: () => cmdMedia(args.slice(1)),
     studio: () => cmdStudio(args.slice(1)),

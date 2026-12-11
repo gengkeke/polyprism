@@ -9,6 +9,9 @@ import { fileURLToPath } from 'node:url';
 
 const DEFAULT_ROOT_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
+export const DEFAULT_DARK_THEME_ID = 'nebula';
+export const DEFAULT_LIGHT_THEME_ID = 'mist';
+
 /**
  * Load all `.json` themes from `user/themes` and `themes/` (user overrides built-in on ID collision).
  * @param {{ rootDir?: string, userDir?: string }} [options]
@@ -54,8 +57,9 @@ export async function loadAllThemes({ rootDir = DEFAULT_ROOT_DIR, userDir } = {}
  * @returns {Promise<{ source: 'builtin' | 'user', filePath: string, theme: import('./types.mjs').ThemeSpec & Record<string, any> }>}
  */
 export async function loadThemeById(themeId, options = {}) {
+  const canonicalId = String(themeId ?? '').trim();
   const all = await loadAllThemes(options);
-  const found = all.find((item) => item.theme.id === themeId);
+  const found = canonicalId ? all.find((item) => item.theme.id === canonicalId) : null;
   if (!found) {
     throw new Error(`Theme not found: "${themeId}"`);
   }

@@ -22,4 +22,4 @@ jobs:
       - name: Validate built-in themes (schema + WCAG AA)
         run: node install.mjs theme check
       - name: Compile reference theme
-        run: node install.mjs theme compile ink
+        run: node install.mjs theme compile nebula

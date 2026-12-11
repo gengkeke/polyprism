@@ -21,11 +21,27 @@ test('createStudioServer rejects non-loopback hosts and serves full Theme Studio
   });
 
   try {
-    // 1. HTML UI
+    // 1. HTML UI & Sidecar view routes (/pane, /global, /preload.js)
     const uiRes = await fetch(`${studio.url}/`);
     assert.equal(uiRes.status, 200);
     const html = await uiRes.text();
     assert.ok(html.includes('多棱镜外观设置'));
+    assert.ok(html.includes('多棱镜外观'));
+    assert.ok(html.includes('/preload.js'));
+    assert.ok(html.includes('window.sidecar'));
+    assert.ok(html.includes('pp-set-row'));
+    assert.ok(html.includes('pp-chip'));
+    assert.ok(html.includes('pp-seg'));
+    assert.ok(html.includes('pp-sliders'));
+    assert.equal(html.includes('innerHTML'), false);
+
+    const paneRes = await fetch(`${studio.url}/pane`);
+    assert.equal(paneRes.status, 200);
+    const globalRes = await fetch(`${studio.url}/global`);
+    assert.equal(globalRes.status, 200);
+    const preloadRes = await fetch(`${studio.url}/preload.js`);
+    assert.equal(preloadRes.status, 200);
+    assert.ok((await preloadRes.text()).includes('preload'));
 
     // 2. Health & Themes
     const health = await (await fetch(`${studio.url}/api/health`)).json();
@@ -40,11 +56,11 @@ test('createStudioServer rejects non-loopback hosts and serves full Theme Studio
       await fetch(`${studio.url}/api/theme/use`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ themeId: 'youlin' }),
+        body: JSON.stringify({ themeId: 'aurora' }),
       })
     ).json();
     assert.equal(useRes.ok, true);
-    assert.equal(useRes.activeTheme, 'youlin');
+    assert.equal(useRes.activeTheme, 'aurora');
 
     const backdropRes = await (
       await fetch(`${studio.url}/api/theme/backdrop`, {
@@ -138,13 +154,13 @@ test('createStudioServer rejects non-loopback hosts and serves full Theme Studio
       await fetch(`${studio.url}/api/theme/system`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ followSystem: true, lightTheme: 'caomo', darkTheme: 'youlin' }),
+        body: JSON.stringify({ followSystem: true, lightTheme: 'glade', darkTheme: 'aurora' }),
       })
     ).json();
     assert.equal(sysRes.ok, true);
     assert.equal(sysRes.followSystem, true);
-    assert.equal(sysRes.lightTheme, 'caomo');
-    assert.equal(sysRes.darkTheme, 'youlin');
+    assert.equal(sysRes.lightTheme, 'glade');
+    assert.equal(sysRes.darkTheme, 'aurora');
 
     // 5. Verify offline state passes
     const verifyRes = await (
@@ -155,7 +171,7 @@ test('createStudioServer rejects non-loopback hosts and serves full Theme Studio
       })
     ).json();
     assert.equal(verifyRes.ok, true);
-    assert.equal(verifyRes.activeTheme, 'youlin');
+    assert.equal(verifyRes.activeTheme, 'aurora');
     assert.equal(verifyRes.backdropMode, 'starfield');
     assert.equal(verifyRes.beamMode, 'active');
     assert.equal(verifyRes.motionLevel, 'expressive');

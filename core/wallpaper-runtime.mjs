@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { normalizeMediaPack } from './media-packs.mjs';
 
 const DEFAULT_ROOT_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const MAX_CUSTOM_MEDIA_BYTES = 12 * 1024 * 1024; // 12 MB ceiling for safe CDP/data transfer
+const MAX_CUSTOM_MEDIA_BYTES = 32 * 1024 * 1024; // 32 MB ceiling for HD/2K/4K wallpaper fallback
 
 export const WALLPAPER_MODES = Object.freeze(['off', 'image', 'video', 'custom']);
 
@@ -137,8 +137,8 @@ export async function loadWallpaperMediaPayload({
 } = {}) {
   const resolvedRoot = resolve(rootDir);
   const [builtInImage, builtInVideo, customMedia] = await Promise.all([
-    readEncodedMedia(join(resolvedRoot, 'assets', 'wallpapers', 'starry-purple.jpg'), 'starry-purple.jpg'),
-    readEncodedMedia(join(resolvedRoot, 'assets', 'wallpapers', 'forest-rain.mp4'), 'forest-rain.mp4'),
+    readEncodedMedia(join(resolvedRoot, 'assets', 'packs', 'starwind', 'preview.jpg'), 'preview.jpg'),
+    readEncodedMedia(join(resolvedRoot, 'assets', 'packs', 'starwind', 'loop.mp4'), 'loop.mp4'),
     customPath ? readEncodedMedia(resolve(customPath), customPath) : Promise.resolve(null),
   ]);
   return {
@@ -153,7 +153,7 @@ export async function loadWallpaperMediaPayload({
  *
  * @param {{
  *   mode?: 'off' | 'image' | 'video' | 'custom',
- *   pack?: 'builtin' | 'gemini' | 'deepseek' | 'claude' | 'codex',
+ *   pack?: 'starwind' | 'gemini' | 'deepseek' | 'claude' | 'codex',
  *   opacity?: number,
  *   blur?: number,
  *   appearance?: 'dark' | 'light',
@@ -167,7 +167,7 @@ export async function loadWallpaperMediaPayload({
  */
 export function buildWallpaperRuntimeScript({
   mode = 'off',
-  pack = 'builtin',
+  pack = 'starwind',
   opacity = 0.72,
   blur = 0,
   scrim = 0,
@@ -202,7 +202,9 @@ export function buildWallpaperRuntimeScript({
 
   const normalizeMode = (m) => (m === 'off' || m === 'image' || m === 'video' || m === 'custom' ? m : 'off');
   const normalizePack = (p) => (
-    p === 'gemini' || p === 'deepseek' || p === 'claude' || p === 'codex' || p === 'builtin' ? p : 'builtin'
+    p === 'starwind' || p === 'gemini' || p === 'deepseek' || p === 'claude' || p === 'codex'
+      ? p
+      : 'starwind'
   );
   const clampOpacity = (v) => {
     const n = Number(v);
@@ -462,11 +464,11 @@ export function buildWallpaperRuntimeScript({
   const resolveActiveMedia = () => {
     if (state.mode === 'image') {
       const packEntry = state.packMedia && state.packMedia[state.pack];
-      if (state.pack !== 'builtin' && packEntry && packEntry.previewUrl) {
+      if (packEntry && packEntry.previewUrl) {
         return { kind: 'image', src: packEntry.previewUrl };
       }
-      if (state.packMedia?.builtin?.previewUrl) {
-        return { kind: 'image', src: state.packMedia.builtin.previewUrl };
+      if (state.packMedia?.starwind?.previewUrl) {
+        return { kind: 'image', src: state.packMedia.starwind.previewUrl };
       }
       if (state.builtInImage) {
         return { kind: 'image', src: resolveSrcForMedia('builtInImage', state.builtInImage) };
@@ -474,11 +476,11 @@ export function buildWallpaperRuntimeScript({
     }
     if (state.mode === 'video') {
       const packEntry = state.packMedia && state.packMedia[state.pack];
-      if (state.pack !== 'builtin' && packEntry && packEntry.loopUrl) {
+      if (packEntry && packEntry.loopUrl) {
         return { kind: 'video', src: packEntry.loopUrl };
       }
-      if (state.packMedia?.builtin?.loopUrl) {
-        return { kind: 'video', src: state.packMedia.builtin.loopUrl };
+      if (state.packMedia?.starwind?.loopUrl) {
+        return { kind: 'video', src: state.packMedia.starwind.loopUrl };
       }
       if (state.builtInVideo) {
         return { kind: 'video', src: resolveSrcForMedia('builtInVideo', state.builtInVideo) };
